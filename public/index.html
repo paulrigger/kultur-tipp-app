@@ -10,7 +10,24 @@
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-  <header class="top"><h1>Kultur</h1></header>
+  <header class="top">
+    <a class="wordmark" href="#entdecken">kultur.</a>
+    <button class="menu-btn" id="menu-open" aria-expanded="false" aria-controls="menu">
+      <span class="bars" aria-hidden="true"></span>Menü
+    </button>
+  </header>
+
+  <div class="menu" id="menu" role="dialog" aria-modal="true" aria-label="Bereiche" aria-hidden="true">
+    <button class="menu-close" id="menu-close">Schließen</button>
+    <nav aria-label="Hauptbereiche">
+      <button class="menu-item" data-area="entdecken"><span>Entdecken</span><span class="idx">01</span></button>
+      <button class="menu-item" data-area="kategorien"><span>Kategorien</span><span class="idx">02</span></button>
+      <button class="menu-item" data-area="naehe"><span>In der Nähe</span><span class="idx">03</span></button>
+      <button class="menu-item" data-area="merkliste"><span>Merkliste</span><span class="idx">04</span></button>
+    </nav>
+    <div class="progress" id="progress" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+  </div>
+
   <main id="app"><p class="muted">Lade …</p></main>
   <script src="/app.js" type="module"></script>
 </body>
