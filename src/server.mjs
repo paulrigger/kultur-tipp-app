@@ -13,6 +13,8 @@ import { listProfil, replaceProfil, replaceQuellen } from './profil.mjs';
 import { tipToIcs } from './ics.mjs';
 import { geoKey } from './geo.mjs';
 import { attachLogos } from './logos.mjs';
+import { pickHighlights } from './highlights.mjs';
+import { decorate } from './tips.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(__dirname, '..', 'public');
@@ -133,6 +135,15 @@ const server = createServer(async (req, res) => {
       region: url.searchParams.get('region') || undefined,
       unbewertet: url.searchParams.get('unbewertet') === '1',
     }))));
+  }
+  if (p === '/api/highlights' && m === 'GET') {
+    return guarded(res, () => {
+      const today = todayVienna();
+      const all = db.prepare('SELECT * FROM tip WHERE archived = 0').all().map((t) => decorate(t, today));
+      const rated = db.prepare('SELECT * FROM tip WHERE bewertung IS NOT NULL').all().map((t) => decorate(t, today));
+      const picks = pickHighlights(all, { profil: listProfil(db).profil, ratedTips: rated, today, n: 5 });
+      return send(res, 200, attachLogos(db, picks));
+    });
   }
   if (p === '/api/meta' && m === 'GET') {
     return send(res, 200, {

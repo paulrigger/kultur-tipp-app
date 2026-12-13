@@ -153,6 +153,7 @@ function route() {
     case 'merkliste': return showMerkliste(rest[0] === 'kalender');
     case 'archiv': return showArchiv();
     case 'profil': return showProfil();
+    case 'highlights': showFeed({}); return openHighlights();
     default: return showFeed({});
   }
 }
@@ -609,10 +610,121 @@ async function showProfil() {
   }
 }
 
+// ---- Highlights (full-screen stories) -----------------------------------------
+
+const STORY_MS = 6000;
+let storyTimer = null;
+let storyClose = () => {};
+
+async function openHighlights({ daily = false } = {}) {
+  let items = [];
+  try { items = await api('/api/highlights'); } catch { return; }
+  if (!items.length) return;
+  if (daily) {
+    try { localStorage.setItem('kultur.highlightsSeen', new Date().toISOString().slice(0, 10)); } catch { /* private mode: fine */ }
+  }
+  showStory(items);
+}
+
+// Once per day on opening the app. Manual opening via the menu always works.
+function openDailyHighlights() {
+  let seen = null;
+  try { seen = localStorage.getItem('kultur.highlightsSeen'); } catch { /* ignore */ }
+  if (seen === new Date().toISOString().slice(0, 10)) return;
+  openHighlights({ daily: true });
+}
+
+function showStory(items) {
+  const box = document.getElementById('story');
+  let i = 0;
+  const bars = el('div', { class: 'story-bars', 'aria-hidden': 'true' }, items.map(() => el('span', { class: 'bar' }, el('span', { class: 'fill' }))));
+
+  const close = () => {
+    clearTimeout(storyTimer);
+    box.hidden = true;
+    box.replaceChildren();
+    document.removeEventListener('keydown', onKey);
+  };
+  storyClose = close;
+
+  const slideFor = (t) => {
+    const bg = t.bild_url_local
+      ? el('img', { class: 'story-img', src: t.bild_url_local, alt: '', loading: 'eager' })
+      : el('div', { class: `story-img story-placeholder ${TAGCOLOR[t.kategorie_brief] || ''}`.trim(), 'aria-hidden': 'true' },
+          el('span', { class: 'story-kuerzel' }, t.venue_kuerzel || ''));
+    return el('article', { class: 'story-slide', 'aria-label': t.titel },
+      bg,
+      el('div', { class: 'story-shade', 'aria-hidden': 'true' }),
+      el('div', { class: 'story-text' },
+        el('p', { class: 'kicker' }, [t.kategorie_brief, t.venue].filter(Boolean).join(' · ')),
+        el('h2', { class: 'story-title' }, t.titel || '(ohne Titel)'),
+        el('p', { class: 'story-meta' }, [terminText(t), t.ort].filter(Boolean).join(' · ')),
+        t.highlight?.reasons?.length ? el('p', { class: 'story-why' }, `Warum: ${t.highlight.reasons.join(' · ')}`) : null,
+        el('button', { class: 'story-open', onclick: (e) => { e.stopPropagation(); close(); location.hash = `#tipp/${encodeURIComponent(t.id)}`; } }, 'Zum Tipp →'),
+      ),
+    );
+  };
+
+  const stage = el('div', { class: 'story-stage' });
+  const setFill = (done) => {
+    [...bars.children].forEach((b, n) => {
+      b.classList.toggle('done', n < done);
+      const f = b.firstChild;
+      f.classList.toggle('active', n === done);
+    });
+  };
+
+  const show = (n) => {
+    clearTimeout(storyTimer);
+    if (n >= items.length) return close();
+    i = Math.max(0, n);
+    stage.replaceChildren(slideFor(items[i]));
+    setFill(i);
+    // restart the fill animation for the current bar
+    const f = bars.children[i].firstChild;
+    f.style.animation = 'none'; void f.offsetWidth; f.style.animation = '';
+    storyTimer = setTimeout(() => show(i + 1), STORY_MS);
+  };
+
+  // Hold to pause: the timer stops and the bar stops; release resumes with a full new slide time.
+  let holding = false;
+  const pause = () => { if (holding) return; holding = true; clearTimeout(storyTimer); bars.children[i].firstChild.style.animationPlayState = 'paused'; };
+  const resume = () => { if (!holding) return; holding = false; bars.children[i].firstChild.style.animationPlayState = ''; storyTimer = setTimeout(() => show(i + 1), STORY_MS); };
+
+  let startX = null, startY = null;
+  stage.addEventListener('pointerdown', (e) => { startX = e.clientX; startY = e.clientY; pause(); });
+  stage.addEventListener('pointerup', (e) => {
+    resume();
+    if (startX === null) return;
+    const dx = e.clientX - startX, dy = e.clientY - startY;
+    startX = null;
+    if (dy > 90 && Math.abs(dy) > Math.abs(dx)) return close();
+    if (Math.abs(dx) > 50) return show(dx < 0 ? i + 1 : i - 1);
+    // a plain tap: left third goes back, the rest forward
+    if (e.clientX < window.innerWidth * 0.3) show(i - 1); else show(i + 1);
+  });
+  stage.addEventListener('pointercancel', () => { startX = null; resume(); });
+
+  const onKey = (e) => {
+    if (e.key === 'Escape') close();
+    if (e.key === 'ArrowRight') show(i + 1);
+    if (e.key === 'ArrowLeft') show(i - 1);
+  };
+  document.addEventListener('keydown', onKey);
+
+  box.replaceChildren(
+    el('div', { class: 'story-top' }, bars,
+      el('button', { class: 'story-close', 'aria-label': 'Schließen', onclick: close }, '×')),
+    stage,
+  );
+  box.hidden = false;
+  show(0);
+}
+
 // ---- Start ------------------------------------------------------------------
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
-refreshMeta();
+refreshMeta().then(openDailyHighlights);
 route();
