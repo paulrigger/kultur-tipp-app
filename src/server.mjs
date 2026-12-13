@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { openDb } from './db.mjs';
 import { createLoginToken, consumeLoginToken, issueSession, hasSession, sessionCookie } from './auth.mjs';
 import { listTips, getTip, setBewertung } from './tips.mjs';
+import { syncOnce } from './sync.mjs';
 
 // Reads a small JSON body (max 16 KB). Throws with a German message on error.
 async function readJson(req) {
@@ -33,6 +34,29 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
   '.json': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 
 const db = openDb(DB_PATH);
+
+// Sheet sync config. Without SHEET_ID or key file the app runs, just without sync.
+const SYNC_CFG = {
+  sheetId: process.env.SHEET_ID,
+  keyFile: process.env.GOOGLE_SA_KEY_FILE,
+};
+const SYNC_EVERY_MS = 15 * 60 * 1000;
+
+async function runSync(reason) {
+  if (!SYNC_CFG.sheetId || !SYNC_CFG.keyFile) return { skipped: 'keine Sheet-Konfiguration' };
+  try {
+    const r = await syncOnce(db, SYNC_CFG);
+    console.log(`[kultur] Sync (${reason}): ${JSON.stringify(r)}`);
+    return r;
+  } catch (e) {
+    console.error(`[kultur] Sync (${reason}) fehlgeschlagen: ${e.message}`);
+    return { error: e.message };
+  }
+}
+if (SYNC_CFG.sheetId && SYNC_CFG.keyFile) {
+  setTimeout(() => runSync('start'), 10_000);
+  setInterval(() => runSync('timer'), SYNC_EVERY_MS);
+}
 
 // First start without a session: print a single-use login link to the logs.
 if (!db.prepare("SELECT 1 FROM settings WHERE key LIKE 'session:%' LIMIT 1").get()) {
@@ -73,6 +97,10 @@ const server = createServer(async (req, res) => {
   // Shell and manifest/SW are public; all data routes need a session.
   if (url.pathname.startsWith('/api/') && !hasSession(db, req)) {
     return send(res, 401, { error: 'Anmeldung fehlt' });
+  }
+
+  if (url.pathname === '/api/admin/sync' && req.method === 'POST') {
+    return send(res, 200, await runSync('manuell'));
   }
 
   if (url.pathname === '/api/tips' && req.method === 'GET') {

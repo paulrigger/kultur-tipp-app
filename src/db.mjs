@@ -20,8 +20,13 @@ CREATE TABLE IF NOT EXISTS tip (
   archived INTEGER DEFAULT 0,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
-CREATE TABLE IF NOT EXISTS profil (key TEXT PRIMARY KEY, value TEXT, note TEXT);
-CREATE TABLE IF NOT EXISTS quelle (name TEXT PRIMARY KEY, url TEXT, prio TEXT);
+CREATE TABLE IF NOT EXISTS profil_item (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  bereich TEXT, eintrag TEXT, quelle TEXT
+);
+CREATE TABLE IF NOT EXISTS quelle_item (
+  name TEXT PRIMARY KEY, ort TEXT, prioritaet TEXT
+);
 CREATE TABLE IF NOT EXISTS push_sub (endpoint TEXT PRIMARY KEY, keys_json TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS notified (tip_id TEXT, kind TEXT, sent_at TEXT, PRIMARY KEY (tip_id, kind));
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);

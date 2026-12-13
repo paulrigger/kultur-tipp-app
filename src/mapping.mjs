@@ -1,0 +1,79 @@
+// Pure mapping from Sheet rows to SQLite rows (no I/O, testable offline).
+import { createHash } from 'node:crypto';
+import { BEWERTUNGEN } from './tips.mjs';
+
+const MONTHS = {};
+
+// Normalized id per spec: sha1(lowercase, trimmed "titel|termin").
+export function tipId(titel, termin) {
+  const norm = `${(titel ?? '').trim().toLowerCase()}|${(termin ?? '').trim().toLowerCase()}`;
+  return createHash('sha1').update(norm).digest('hex');
+}
+
+// Tolerant German date parser: "Di 03.11.2026 12:15", "03.11.2026", "2026-11-03T19:30".
+// Returns ISO string (local time as written, no zone) or null.
+export function parseTermin(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  let m = /(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(s);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}T${m[4] ?? '00'}:${m[5] ?? '00'}`;
+  m = /(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(s);
+  if (m) {
+    const [, d, mo, y, h, mi] = m;
+    return `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}T${(h ?? '00').padStart(2, '0')}:${mi ?? '00'}`;
+  }
+  return null;
+}
+
+const clean = (v) => {
+  const t = (v ?? '').toString().trim();
+  return t === '' ? null : t;
+};
+
+// Tipps tab: A Lauf | B Termin | C Was/Wer | D Sparte | E Venue | F Ort | G Preis | H Link | I Kategorie | J Warum | K Bewertung | L Kommentar
+export function mapTippsRow(row, migratedAt) {
+  const [lauf, termin, titel, sparte, venue, ort, preis, link, kategorie, warum, bewertungRaw, kommentar] = row.map(clean).concat(Array(12).fill(null)).slice(0, 12);
+  if (!titel) return null;
+  const bewertung = BEWERTUNGEN.includes(bewertungRaw) ? bewertungRaw : null;
+  return {
+    id: tipId(titel, termin),
+    lauf, termin_raw: termin, termin_start: parseTermin(termin),
+    titel, sparte, venue, ort, preis, link, kategorie, warum,
+    bewertung,
+    kommentar,
+    // Bewertungsdatum ist im Sheet nicht erfasst. Migrationszeitpunkt als Näherung.
+    bewertet_am: bewertung || kommentar ? migratedAt : null,
+    unread: 0,
+  };
+}
+
+// Inbox tab: A id | B lauf | C termin | D titel | E sparte | F venue | G ort | H preis | I link | J kategorie | K beschreibung | L warum | M bild_url | N vvk_bis | O importiert
+export function mapInboxRow(row) {
+  const c = row.map(clean).concat(Array(15).fill(null)).slice(0, 15);
+  const [idRaw, lauf, termin, titel, sparte, venue, ort, preis, link, kategorie, beschreibung, warum, bild_url, vvk_bis] = c;
+  if (!titel) return null;
+  return {
+    id: idRaw ?? tipId(titel, termin),
+    lauf, termin_raw: termin, termin_start: parseTermin(termin),
+    titel, sparte, venue, ort, preis, link, kategorie,
+    beschreibung, warum, bild_url, vvk_bis,
+    importiert: c[14],
+  };
+}
+
+// Profil tab: A Bereich | B Eintrag | C Quelle
+export function mapProfilRow(row) {
+  const [bereich, eintrag, quelle] = row.map(clean).concat(Array(3).fill(null)).slice(0, 3);
+  if (!bereich && !eintrag) return null;
+  return { bereich, eintrag, quelle };
+}
+
+// Quellen tab: A Quelle | B Ort/Typ | C Priorität
+export function mapQuelleRow(row) {
+  const [name, ort, prioritaet] = row.map(clean).concat(Array(3).fill(null)).slice(0, 3);
+  if (!name) return null;
+  return { name, ort, prioritaet };
+}
+
+export const INBOX_HEADER = ['id', 'lauf', 'termin', 'titel', 'sparte', 'venue', 'ort', 'preis', 'link', 'kategorie', 'beschreibung', 'warum', 'bild_url', 'vvk_bis', 'importiert'];
+export const PROFIL_HEADER = ['Bereich', 'Eintrag', 'Quelle'];
