@@ -7,14 +7,11 @@
   <meta name="apple-mobile-web-app-title" content="Kultur">
   <title>Kultur</title>
   <link rel="manifest" href="/manifest.webmanifest">
-  <style>
-    :root { color-scheme: light dark; --bg: #fff; --fg: #111; }
-    @media (prefers-color-scheme: dark) { :root { --bg: #111; --fg: #eee; } }
-    body { margin: 0; padding: 16px; font: 16px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
-  </style>
+  <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-  <h1>Kultur</h1>
-  <p>Grundgerüst läuft. Feed folgt in Phase 1.</p>
+  <header class="top"><h1>Kultur</h1></header>
+  <main id="app"><p class="muted">Lade …</p></main>
+  <script src="/app.js" type="module"></script>
 </body>
 </html>

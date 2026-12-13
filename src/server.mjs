@@ -5,6 +5,23 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.mjs';
 import { createLoginToken, consumeLoginToken, issueSession, hasSession, sessionCookie } from './auth.mjs';
+import { listTips, getTip, setBewertung } from './tips.mjs';
+
+// Reads a small JSON body (max 16 KB). Throws with a German message on error.
+async function readJson(req) {
+  let size = 0;
+  const chunks = [];
+  for await (const c of req) {
+    size += c.length;
+    if (size > 16 * 1024) throw new Error('Anfrage zu groß');
+    chunks.push(c);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  } catch {
+    throw new Error('Ungültiges JSON');
+  }
+}
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(__dirname, '..', 'public');
@@ -58,7 +75,27 @@ const server = createServer(async (req, res) => {
     return send(res, 401, { error: 'Anmeldung fehlt' });
   }
 
-  if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'nicht implementiert' });
+  if (url.pathname === '/api/tips' && req.method === 'GET') {
+    return send(res, 200, listTips(db));
+  }
+
+  const m = /^\/api\/tips\/([^/]+)\/bewertung$/.exec(url.pathname);
+  if (m && req.method === 'POST') {
+    let body;
+    try {
+      body = await readJson(req);
+    } catch (e) {
+      return send(res, 400, { error: e.message });
+    }
+    try {
+      if (!setBewertung(db, decodeURIComponent(m[1]), body)) return send(res, 404, { error: 'Tipp nicht gefunden' });
+    } catch (e) {
+      return send(res, 400, { error: e.message });
+    }
+    return send(res, 200, getTip(db, decodeURIComponent(m[1])));
+  }
+
+  if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'nicht gefunden' });
 
   return serveStatic(res, url.pathname);
 });
