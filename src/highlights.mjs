@@ -35,7 +35,7 @@ const daysBetween = (todayIso, startIso) => {
 // Scores one tip. Returns { score, reasons } or null if it must not be shown.
 export function scoreTip(t, { keywords, ratings, today }) {
   // Never suggest things already decided: past, rejected, booked or visited.
-  if (t.past || t.archived) return null;
+  if (t.past || t.archived || t.uninteressant) return null;
   if (t.bewertung === '👎' || t.bewertung === '🎟' || t.bewertung === '✓') return null;
 
   let score = 0;

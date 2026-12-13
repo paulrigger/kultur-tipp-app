@@ -36,6 +36,14 @@ export function setGemerkt(db, id, gemerkt, now = new Date()) {
   return res.changes > 0;
 }
 
+// Marks a tip as "uninteressant" (hidden everywhere, never comes back from the sync). Undo with an=false.
+export function setUninteressant(db, id, an, now = new Date()) {
+  const res = db
+    .prepare('UPDATE tip SET uninteressant = ?, uninteressant_am = ? WHERE id = ?')
+    .run(an ? 1 : 0, an ? now.toISOString() : null, id);
+  return res.changes > 0;
+}
+
 // Local calendar date (Europe/Vienna) as YYYY-MM-DD.
 export function todayVienna(now = new Date()) {
   return now.toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' });
@@ -50,6 +58,7 @@ export function decorate(t, today) {
     region: regionFor(t.ort),
     past,
     gemerkt: !!t.gemerkt,
+    uninteressant: !!t.uninteressant,
     bild_url_local: t.bild_file ? `/api/bild/${encodeURIComponent(t.id)}` : null,
   };
 }
@@ -66,7 +75,9 @@ export function listTips(db, opts = {}, now = new Date()) {
   const rows = db.prepare('SELECT * FROM tip WHERE archived = 0 ORDER BY termin_start IS NULL, termin_start, titel').all();
   return rows
     .map((t) => decorate(t, today))
+    .filter((t) => (opts.view === 'ausgeblendet' ? t.uninteressant : !t.uninteressant))
     .filter((t) => {
+      if (opts.view === 'ausgeblendet') return true;
       if (opts.view === 'archiv') return t.past;
       if (opts.view === 'merkliste') return t.gemerkt && !t.past;
       return !t.past;

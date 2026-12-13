@@ -30,7 +30,7 @@ export function removeSubscription(db, endpoint) {
 // Unread tips that are still upcoming (the badge number).
 export function unreadCount(db, now = new Date()) {
   const today = todayVienna(now);
-  return db.prepare(`SELECT COUNT(*) n FROM tip WHERE unread = 1 AND archived = 0
+  return db.prepare(`SELECT COUNT(*) n FROM tip WHERE unread = 1 AND archived = 0 AND uninteressant = 0
     AND (termin_start IS NULL OR substr(termin_start, 1, 10) >= ?)`).get(today).n;
 }
 

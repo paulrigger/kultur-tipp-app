@@ -54,6 +54,8 @@ const COLUMNS = {
     angereichert_am: 'TEXT',
     spotify_url: 'TEXT',
     youtube_url: 'TEXT',
+    uninteressant: 'INTEGER DEFAULT 0',
+    uninteressant_am: 'TEXT',
   },
 };
 

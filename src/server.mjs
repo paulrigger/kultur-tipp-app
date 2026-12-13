@@ -5,7 +5,7 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.mjs';
 import { createLoginToken, consumeLoginToken, issueSession, hasSession, sessionCookie } from './auth.mjs';
-import { listTips, getTip, setBewertung, setGemerkt, BEWERTUNGEN, todayVienna } from './tips.mjs';
+import { listTips, getTip, setBewertung, setGemerkt, setUninteressant, BEWERTUNGEN, todayVienna } from './tips.mjs';
 import { getKategorien } from './categories.mjs';
 import { loadKategorien, listKategorien, replaceKategorien } from './kategorien.mjs';
 import { syncOnce } from './sync.mjs';
@@ -162,6 +162,13 @@ const server = createServer(async (req, res) => {
       const t = getTip(db, id);
       return t ? send(res, 200, attachLogos(db, [t])[0]) : send(res, 404, { error: 'Tipp nicht gefunden' });
     }
+    if (action === '/uninteressant' && m === 'POST') {
+      return guarded(res, async () => {
+        const body = await readJson(req);
+        if (!setUninteressant(db, id, body?.an !== false)) return send(res, 404, { error: 'Tipp nicht gefunden' });
+        return send(res, 200, getTip(db, id));
+      });
+    }
     if (action === '/gelesen' && m === 'POST') {
       db.prepare('UPDATE tip SET unread = 0 WHERE id = ?').run(id);
       return send(res, 200, { ok: true });
@@ -225,7 +232,7 @@ const server = createServer(async (req, res) => {
     const today = todayVienna();
     const rows = db.prepare(`SELECT t.id, t.titel, t.venue, t.ort, t.sparte, t.termin_start, g.lat, g.lon
       FROM tip t JOIN geo g ON g.ort = (t.venue || '|' || t.ort)
-      WHERE t.archived = 0 AND g.status = 'ok' AND (t.termin_start IS NULL OR substr(t.termin_start,1,10) >= ?)`).all(today);
+      WHERE t.archived = 0 AND t.uninteressant = 0 AND g.status = 'ok' AND (t.termin_start IS NULL OR substr(t.termin_start,1,10) >= ?)`).all(today);
     return send(res, 200, rows);
   }
 

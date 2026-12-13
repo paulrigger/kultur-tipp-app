@@ -225,18 +225,70 @@ function venueMark(t, size = 'sm') {
   return el('span', { class: `venue-mark ${size}`, 'aria-hidden': 'true', title: t.venue || '' }, t.venue_kuerzel || '?');
 }
 
+// List entry: text left, small picture right with the venue's logo small in its corner.
+// Swipe left (more than 90 px) marks the tip as uninteressant and removes it, with undo.
 function feedItem(t, big = false) {
-  return el('button', { class: `feed-item${big ? ' lead-item' : ''}`, onclick: () => { location.hash = `#tipp/${encodeURIComponent(t.id)}`; } },
+  const thumb = el('div', { class: 'thumb' },
+    t.bild_url_local ? el('img', { class: 'thumb-img', src: t.bild_url_local, alt: '', loading: 'lazy' }) : null,
+    t.logo_url
+      ? el('img', { class: 'venue-mini', src: t.logo_url, alt: '', loading: 'lazy' })
+      : el('span', { class: 'venue-mini txt', 'aria-hidden': 'true' }, t.venue_kuerzel || ''));
+  const btn = el('button', { class: `feed-item${big ? ' lead-item' : ''}`, onclick: () => { location.hash = `#tipp/${encodeURIComponent(t.id)}`; } },
     el('div', { class: 'row' },
-      venueMark(t),
       el('div', { class: 'row-text' },
         el('div', { class: 'titel' }, t.unread ? el('span', { class: 'dot', title: 'ungelesen' }) : null, t.titel || '(ohne Titel)'),
         el('div', { class: 'meta' }, [t.venue, terminText(t), t.preis].filter(Boolean).join(' · ')),
       ),
+      thumb,
     ),
     el('div', { class: 'tags' }, tagFor(t), t.gemerkt ? el('span', { class: 'tag pink' }, 'Gemerkt') : null,
       t.bewertung ? el('span', { class: 'tag' }, LABELS[t.bewertung]) : null),
   );
+  const wrap = el('div', { class: 'feed-wrap' }, btn);
+  swipeToHide(btn, t, wrap);
+  return wrap;
+}
+
+function swipeToHide(btn, t, wrap) {
+  let x0 = null, dx = 0, moved = false;
+  btn.addEventListener('pointerdown', (e) => { x0 = e.clientX; dx = 0; moved = false; });
+  btn.addEventListener('pointermove', (e) => {
+    if (x0 === null) return;
+    dx = e.clientX - x0;
+    if (Math.abs(dx) > 8) moved = true;
+    if (moved && dx < 0) btn.style.transform = `translateX(${Math.max(dx, -140)}px)`;
+  });
+  btn.addEventListener('pointerup', async () => {
+    if (x0 === null) return;
+    x0 = null;
+    if (dx < -90) {
+      try {
+        await api(`/api/tips/${encodeURIComponent(t.id)}/uninteressant`, { method: 'POST', body: JSON.stringify({ an: true }) });
+        wrap.remove();
+        showUndo(t);
+      } catch (e) { btn.style.transform = ''; }
+    } else {
+      btn.style.transform = '';
+    }
+  });
+  btn.addEventListener('pointercancel', () => { x0 = null; btn.style.transform = ''; });
+  // A drag must not count as a tap.
+  btn.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+}
+
+let undoTimer = null;
+function showUndo(t) {
+  document.getElementById('undo')?.remove();
+  const bar = el('div', { id: 'undo', class: 'undo', role: 'status' },
+    el('span', {}, `Ausgeblendet: ${t.titel || 'Tipp'}`),
+    el('button', { class: 'linkish', onclick: async () => {
+      try { await api(`/api/tips/${encodeURIComponent(t.id)}/uninteressant`, { method: 'POST', body: JSON.stringify({ an: false }) }); } catch { /* ignore */ }
+      bar.remove();
+      route();
+    } }, 'Rückgängig'));
+  document.body.append(bar);
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => bar.remove(), 5000);
 }
 
 async function showFeed({ kategorie = '' }) {
@@ -268,9 +320,17 @@ async function showArchiv() {
   app.replaceChildren(el('p', { class: 'muted' }, 'Lade …'));
   try {
     const tips = await api('/api/tips?view=archiv');
+    const hidden = await api('/api/tips?view=ausgeblendet');
     app.replaceChildren(el('p', { class: 'kicker' }, 'Archiv'), el('h1', { class: 'display' }, 'Vorbei'),
       el('p', { class: 'lead muted' }, 'Vergangene Tipps. Deine Bewertungen bleiben erhalten.'),
-      ...(tips.length ? tips.map((t) => feedItem(t)) : [el('p', { class: 'muted' }, 'Noch nichts im Archiv.')]));
+      ...(tips.length ? tips.map((t) => feedItem(t)) : [el('p', { class: 'muted' }, 'Noch nichts im Archiv.')]),
+      hidden.length ? el('div', { class: 'section-head' }, el('h3', {}, 'Ausgeblendet')) : null,
+      ...hidden.map((t) => el('div', { class: 'hidden-row' },
+        el('span', {}, t.titel || '(ohne Titel)'),
+        el('button', { class: 'small-btn', onclick: async () => {
+          await api(`/api/tips/${encodeURIComponent(t.id)}/uninteressant`, { method: 'POST', body: JSON.stringify({ an: false }) });
+          route();
+        } }, 'Wieder einblenden'))));
   } catch (e) {
     app.replaceChildren(el('p', { class: 'warn' }, e.message));
   }
@@ -535,6 +595,12 @@ async function showDetail(id) {
       t.beschreibung ? el('p', { class: 'lead' }, t.beschreibung) : null,
       t.warum ? el('p', { class: 'muted' }, `Warum für dich: ${t.warum}`) : null,
       el('div', { class: 'actions' },
+        el('button', { class: 'btn', onclick: async () => {
+          try {
+            await api(`/api/tips/${encodeURIComponent(id)}/uninteressant`, { method: 'POST', body: JSON.stringify({ an: !t.uninteressant }) });
+            history.back();
+          } catch (e) { status.textContent = e.message; }
+        } }, t.uninteressant ? 'Wieder einblenden' : 'Nicht interessant'),
         t.link ? el('a', { class: 'btn solid', href: t.link, target: '_blank', rel: 'noopener' }, 'Tickets & Infos →') : null,
         el('a', { class: 'btn', href: t.spotify_url || `https://open.spotify.com/search/${encodeURIComponent(t.titel || '')}`, target: '_blank', rel: 'noopener' },
           t.spotify_url ? 'Spotify' : 'Spotify (Suche)'),
@@ -722,8 +788,20 @@ function showStory(items) {
         el('p', { class: 'story-meta' }, [terminText(t), t.ort].filter(Boolean).join(' · ')),
         t.highlight?.reasons?.length ? el('p', { class: 'story-why' }, `Warum: ${t.highlight.reasons.join(' · ')}`) : null,
         el('button', { class: 'story-open', onclick: (e) => { e.stopPropagation(); close(); location.hash = `#tipp/${encodeURIComponent(t.id)}`; } }, 'Zum Tipp →'),
+        el('button', { class: 'story-hide', onclick: (e) => { e.stopPropagation(); hideFromStory(t); } }, 'Nicht interessant'),
       ),
     );
+  };
+
+  // Removes the tip from this run and marks it permanently; it never comes back as a highlight.
+  const hideFromStory = async (t) => {
+    try {
+      await api(`/api/tips/${encodeURIComponent(t.id)}/uninteressant`, { method: 'POST', body: JSON.stringify({ an: true }) });
+    } catch { return; }
+    const at = items.findIndex((x) => x.id === t.id);
+    if (at >= 0) { items.splice(at, 1); bars.children[at]?.remove(); }
+    if (!items.length) return close();
+    show(Math.min(at >= 0 ? at : i, items.length - 1));
   };
 
   const stage = el('div', { class: 'story-stage' });
