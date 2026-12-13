@@ -14,14 +14,16 @@ import { buildFeedbackRows, FEEDBACK_COLUMNS } from './feedback.mjs';
 import { enrichOne } from './enrich.mjs';
 import { geocodePending } from './geo.mjs';
 import { fetchPendingLogos } from './logos.mjs';
+import { listKategorien } from './kategorien.mjs';
 import { notifyImport, vvkReminders } from './push.mjs';
 
 const QUELLEN_HEADER = ['Quelle', 'Ort / Typ', 'Priorität'];
+const KATEGORIEN_HEADER = ['Kategorie', 'Schlüsselwörter (Sparte enthält)'];
 const rowNo = (i) => i + 2; // row 1 is the header
 
 export async function ensureTabs(cfg) {
   const titles = await sheets.getSheetTitles(cfg.keyFile, cfg.sheetId);
-  for (const [title, header] of [['Inbox', INBOX_HEADER], ['Feedback', FEEDBACK_COLUMNS]]) {
+  for (const [title, header] of [['Inbox', INBOX_HEADER], ['Feedback', FEEDBACK_COLUMNS], ['Kategorien', KATEGORIEN_HEADER]]) {
     if (!titles.includes(title)) {
       await sheets.addSheet(cfg.keyFile, cfg.sheetId, title);
       await sheets.replaceRange(cfg.keyFile, cfg.sheetId, title, [header]);
@@ -141,10 +143,18 @@ export async function mirrorProfil(db, cfg) {
     await sheets.replaceRange(cfg.keyFile, cfg.sheetId, 'Profil', [PROFIL_HEADER, ...values]);
     out.profil = values.length;
   }
-  if (quellen.length) {
+  // Quellen always mirrored, also when empty, so removed venues disappear from the Sheet too
+  {
     const values = quellen.map((r) => [r.name ?? '', r.ort ?? '', r.prioritaet ?? '']);
     await sheets.replaceRange(cfg.keyFile, cfg.sheetId, 'Quellen', [QUELLEN_HEADER, ...values]);
     out.quellen = values.length;
+  }
+  // Categories: always mirrored (an empty list cannot occur, the app enforces at least one)
+  const kats = listKategorien(db);
+  if (kats.length) {
+    const values = kats.map((k) => [k.name, k.woerter.join(', ')]);
+    await sheets.replaceRange(cfg.keyFile, cfg.sheetId, 'Kategorien', [KATEGORIEN_HEADER, ...values]);
+    out.kategorien = values.length;
   }
   return out;
 }

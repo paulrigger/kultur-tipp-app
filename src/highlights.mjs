@@ -1,6 +1,5 @@
 // Highlights: the few upcoming tips most likely to fit the user (Profil keywords + own ratings).
 // Pure: no I/O. Every pick carries its reasons, so the user sees why it was chosen.
-import { KATEGORIEN } from './categories.mjs';
 
 const STOP = new Set(['und', 'oder', 'mit', 'der', 'die', 'das', 'für', 'von', 'auch', 'bei', 'sowie', 'eine', 'einen', 'ganz', 'sehr', 'mehr', 'alle']);
 
@@ -83,5 +82,3 @@ export function pickHighlights(tips, { profil = [], ratedTips = [], today, n = 5
   }
   return out;
 }
-
-export const HIGHLIGHT_KATEGORIEN = KATEGORIEN;

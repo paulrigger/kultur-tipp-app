@@ -564,12 +564,22 @@ function urlB64ToUint8(b64) {
   return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
 }
 
+function kategorieRow(k = {}) {
+  return el('div', { class: 'edit-row' },
+    el('input', { type: 'text', placeholder: 'Kategorie (z. B. Kabarett)', value: k.name || '', 'aria-label': 'Kategorie', 'data-k': 'name' }),
+    el('input', { type: 'text', placeholder: 'Schlüsselwörter, kommagetrennt (z. B. kabarett, comedy)', value: (k.woerter || []).join(', '), 'aria-label': 'Schlüsselwörter', 'data-k': 'woerter' }),
+    el('button', { class: 'small-btn', onclick: (e) => e.currentTarget.parentElement.remove() }, 'Entfernen'),
+  );
+}
+
 async function showProfil() {
   app.replaceChildren(el('p', { class: 'muted' }, 'Lade …'));
   try {
     const { profil, quellen } = await api('/api/profil');
+    const kats = await api('/api/kategorien');
     const pList = el('div', {}, profil.map(profilRow));
     const qList = el('div', {}, quellen.map(quelleRow));
+    const kList = el('div', {}, kats.map(kategorieRow));
     const status = el('span', { class: 'status', role: 'status' });
     const pushStatus = el('p', { class: 'note' });
 
@@ -580,7 +590,12 @@ async function showProfil() {
           method: 'PUT',
           body: JSON.stringify({ profil: collect(pList).map((r) => ({ bereich: r.bereich, eintrag: r.eintrag, quelle: r.quelle })), quellen: collect(qList) }),
         });
-        status.textContent = 'Gespeichert. Das Sheet wird beim nächsten Sync angeglichen.';
+        await api('/api/kategorien', {
+          method: 'PUT',
+          body: JSON.stringify({ kategorien: collect(kList).map((r) => ({ name: r.name, woerter: r.woerter })) }),
+        });
+        state.meta = null; // category names changed: reload the filter lists
+        status.textContent = 'Gespeichert. Das Sheet wird beim nächsten Sync (max. 15 Min.) angeglichen.';
       } catch (e) { status.textContent = e.message; }
     };
 
@@ -591,9 +606,14 @@ async function showProfil() {
       el('div', { class: 'section-head' }, el('h3', {}, 'Profil')),
       pList,
       el('button', { class: 'small-btn', onclick: () => pList.append(profilRow()) }, '+ Eintrag'),
-      el('div', { class: 'section-head' }, el('h3', {}, 'Quellen')),
+      el('div', { class: 'section-head' }, el('h3', {}, 'Orte')),
+      el('p', { class: 'note' }, 'Hier stehen die Veranstaltungsorte, die der Job durchsucht. Hinzufügen oder entfernen wirkt sich beim nächsten Sync aus.'),
       qList,
-      el('button', { class: 'small-btn', onclick: () => qList.append(quelleRow()) }, '+ Quelle'),
+      el('button', { class: 'small-btn', onclick: () => qList.append(quelleRow()) }, '+ Ort'),
+      el('div', { class: 'section-head' }, el('h3', {}, 'Kategorien')),
+      el('p', { class: 'note' }, 'Die Kategorien, die in Entdecken, Kategorien und Highlights erscheinen. Jede Sparte, die ein Schlüsselwort enthält, landet in der ersten passenden Kategorie. Sonst in der letzten.'),
+      kList,
+      el('button', { class: 'small-btn', onclick: () => kList.append(kategorieRow()) }, '+ Kategorie'),
       el('div', { class: 'actions' }, el('button', { class: 'save', onclick: save }, 'Speichern'), status),
       el('div', { class: 'section-head' }, el('h3', {}, 'Benachrichtigungen')),
       el('p', { class: 'note' }, 'Ein Hinweis, wenn neue Tipps da sind und wenn ein Vorverkauf bald endet. Auf dem iPhone nur aus der Home-Bildschirm-App.'),

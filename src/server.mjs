@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { openDb } from './db.mjs';
 import { createLoginToken, consumeLoginToken, issueSession, hasSession, sessionCookie } from './auth.mjs';
 import { listTips, getTip, setBewertung, setGemerkt, BEWERTUNGEN, todayVienna } from './tips.mjs';
-import { KATEGORIEN } from './categories.mjs';
+import { getKategorien } from './categories.mjs';
+import { loadKategorien, listKategorien, replaceKategorien } from './kategorien.mjs';
 import { syncOnce } from './sync.mjs';
 import { ensureVapid, publicKey, saveSubscription, removeSubscription, unreadCount, sendAll } from './push.mjs';
 import { listProfil, replaceProfil, replaceQuellen } from './profil.mjs';
@@ -34,6 +35,7 @@ const IMG_TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif
 
 const db = openDb(DB_PATH);
 ensureVapid(db, PUBLIC_URL);
+loadKategorien(db);
 
 if (!db.prepare("SELECT 1 FROM settings WHERE key LIKE 'session:%' LIMIT 1").get()) {
   const token = createLoginToken(db);
@@ -147,7 +149,7 @@ const server = createServer(async (req, res) => {
   }
   if (p === '/api/meta' && m === 'GET') {
     return send(res, 200, {
-      kategorien: KATEGORIEN, regionen: ['Vorarlberg', 'CH', 'DE'], bewertungen: BEWERTUNGEN,
+      kategorien: getKategorien(), regionen: ['Vorarlberg', 'CH', 'DE'], bewertungen: BEWERTUNGEN,
       unread: unreadCount(db), heute: todayVienna(),
     });
   }
@@ -236,6 +238,17 @@ const server = createServer(async (req, res) => {
         if (body.profil) replaceProfil(db, body.profil);
         if (body.quellen) replaceQuellen(db, body.quellen);
         return send(res, 200, listProfil(db));
+      });
+    }
+  }
+
+  // Categories (editable; the Sheet tab "Kategorien" is mirrored from here)
+  if (p === '/api/kategorien') {
+    if (m === 'GET') return send(res, 200, listKategorien(db));
+    if (m === 'PUT') {
+      return guarded(res, async () => {
+        const body = await readJson(req);
+        return send(res, 200, replaceKategorien(db, body.kategorien));
       });
     }
   }

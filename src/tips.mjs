@@ -1,5 +1,5 @@
 // Tips, ratings and the saved list (Merkliste). Pure validation + SQLite access.
-import { kategorieFor, regionFor, KATEGORIEN } from './categories.mjs';
+import { kategorieFor, regionFor } from './categories.mjs';
 
 export const BEWERTUNGEN = ['👍', '👎', '🎟', '✓'];
 export const KOMMENTAR_MAX = 2000;
@@ -75,5 +75,3 @@ export function listTips(db, opts = {}, now = new Date()) {
     .filter((t) => !opts.region || t.region === opts.region)
     .filter((t) => !opts.unbewertet || !t.bewertung);
 }
-
-export const FILTER_KATEGORIEN = KATEGORIEN;

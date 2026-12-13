@@ -1,0 +1,23 @@
+# Kultur – To-do
+
+## Wichtig: Job-Prompt anpassen (Paul)
+Der geplante Claude-Task (Sonntags-Recherche) muss angepasst werden, sonst passt er nicht zu den neuen Funktionen.
+- [ ] **Orte aus dem Sheet-Tab `Quellen` lesen** (Spalten: Quelle | Ort/Typ | Priorität). Nur diese Orte durchsuchen. Hinzugefügte oder entfernte Orte gelten ab dem nächsten Lauf.
+- [ ] **Kategorie-Werte nur aus dem Tab `Kategorien` nehmen** (Spalten: Kategorie | Schlüsselwörter). Die Sparte so wählen, dass sie zu einem Schlüsselwort passt.
+- [ ] **Pro Tipp die Detailseite der Veranstaltung** als `link` liefern, nicht die Übersichtsseite.
+- [ ] **Pro Tipp das Veranstaltungsbild** als `bild_url` (Inbox, Spalte M) liefern. Kein Logo, kein Platzhalter.
+- [ ] Datum ISO oder deutsch (`Sa. 29.11.2026 20:00`), VVK-Ende als `vvk_bis` (Spalte N).
+
+## Offen (App)
+- [ ] Logo einbauen: Logo-Datei von Paul (SVG oder 1024 px PNG) für Symbol, App-Icon und Kopfzeile.
+- [ ] Anreicherung: Tipps ohne Bild nach einigen Tagen erneut prüfen.
+- [ ] Testzeile in `Inbox` schreiben, um Import, Push und Badge end-to-end zu prüfen.
+- [ ] Echte Bewertung im Tab `Feedback` prüfen.
+- [ ] Oberfläche auf dem iPhone prüfen (Menü, Kategorien, Karte, Merkliste mit Kalender, Plakat, Highlights, Profil).
+- [ ] Push auf dem iPhone aktivieren und Testnachricht prüfen.
+
+## Erledigt (Auswahl)
+- Sheet-Sync, Migration, Inbox-Import, Feedback-Spiegel, Profil- und Quellen-Spiegel.
+- Auto-Deploy über lokales Repo `~/git/kultur.git` und Timer (5 Min.), mit Tests vor dem Neustart.
+- Merkliste mit Kalender, Kategorien, Karte, Archiv, Filter im Menü, Plakat-Detail, Highlights.
+- Veranstalter-Logos, Orte und Kategorien in der App verwaltbar.
