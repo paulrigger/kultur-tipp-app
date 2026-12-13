@@ -12,7 +12,7 @@ Der geplante Claude-Task (Sonntags-Recherche) muss angepasst werden, sonst passt
 - [ ] Spalten P und Q in der Überschrift der Inbox-Zeile 1 ergänzen (`spotify_url`, `youtube_url`), falls der Tab älter ist.
 
 ## Offen (App)
-- [ ] Logo einbauen: Logo-Datei von Paul (SVG oder 1024 px PNG) für Symbol, App-Icon und Kopfzeile.
+- [ ] Logo exakt ersetzen: Eine Annäherung aus dem Screenshot ist eingebaut (`public/logo-mark.svg`, Icons, Kopfzeile). Die Originaldatei von Paul (SVG oder 1024-px-PNG) ersetzt sie.
 - [ ] Anreicherung: Tipps ohne Bild nach einigen Tagen erneut prüfen.
 - [ ] Testzeile in `Inbox` schreiben, um Import, Push und Badge end-to-end zu prüfen.
 - [ ] Echte Bewertung im Tab `Feedback` prüfen.
