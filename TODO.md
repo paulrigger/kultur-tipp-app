@@ -8,6 +8,8 @@ Der geplante Claude-Task (Sonntags-Recherche) muss angepasst werden, sonst passt
 - [ ] **Pro Tipp das Veranstaltungsbild** als `bild_url` (Inbox, Spalte M) liefern. Kein Logo, kein Platzhalter.
 - [ ] **Feedback-Tab lesen** (`Feedback`: id | termin | titel | sparte | venue | ort | preis | kategorie | bewertung | kommentar | bewertet_am). Daraus den Geschmack lernen: 👍 bzw. ✓ mögen, 👎 nicht. Kommentare beachten. Ortsnamen aus `Quellen` übernehmen, damit die App sie zuordnen kann.
 - [ ] Datum ISO oder deutsch (`Sa. 29.11.2026 20:00`), VVK-Ende als `vvk_bis` (Spalte N).
+- [ ] **Ticket-Link** (Inbox, Spalte R `ticket_url`): direkter Link zum Vorverkauf oder zur Kasse. Ohne Link erscheint kein Ticket-Knopf.
+- [ ] **Preis** (Spalte H `preis`) immer ausfüllen, mit dem tatsächlichen Preis oder „frei“.
 - [ ] **Spotify-Link** (Inbox, Spalte P `spotify_url`): direkter Link zum Interpreten oder Album. Ohne Link zeigt die App eine Suche.
 - [ ] **YouTube-Link** (Inbox, Spalte Q `youtube_url`): direkter Link zu einem Video des Acts. Ohne Link zeigt die App eine Suche.
 - [ ] Spalten P und Q in der Überschrift der Inbox-Zeile 1 ergänzen (`spotify_url`, `youtube_url`), falls der Tab älter ist.

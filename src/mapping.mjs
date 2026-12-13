@@ -49,7 +49,7 @@ export function mapTippsRow(row, migratedAt) {
 
 // Inbox tab: A id | B lauf | C termin | D titel | E sparte | F venue | G ort | H preis | I link | J kategorie | K beschreibung | L warum | M bild_url | N vvk_bis | O importiert
 export function mapInboxRow(row) {
-  const c = row.map(clean).concat(Array(17).fill(null)).slice(0, 17);
+  const c = row.map(clean).concat(Array(18).fill(null)).slice(0, 18);
   const [idRaw, lauf, termin, titel, sparte, venue, ort, preis, link, kategorie, beschreibung, warum, bild_url, vvk_bis] = c;
   if (!titel) return null;
   return {
@@ -63,6 +63,8 @@ export function mapInboxRow(row) {
     // P: direkter Spotify-Link (Interpret/Album), Q: direkter YouTube-Link. Leer = App zeigt eine Suche.
     spotify_url: c[15] && /^https?:\/\//i.test(c[15]) ? c[15] : null,
     youtube_url: c[16] && /^https?:\/\//i.test(c[16]) ? c[16] : null,
+    // R: direkter Ticket-Link (Vorverkauf/Kasse). Leer = kein eigener Ticket-Link.
+    ticket_url: c[17] && /^https?:\/\//i.test(c[17]) ? c[17] : null,
   };
 }
 
@@ -80,5 +82,5 @@ export function mapQuelleRow(row) {
   return { name, ort, prioritaet };
 }
 
-export const INBOX_HEADER = ['id', 'lauf', 'termin', 'titel', 'sparte', 'venue', 'ort', 'preis', 'link', 'kategorie', 'beschreibung', 'warum', 'bild_url', 'vvk_bis', 'importiert', 'spotify_url', 'youtube_url'];
+export const INBOX_HEADER = ['id', 'lauf', 'termin', 'titel', 'sparte', 'venue', 'ort', 'preis', 'link', 'kategorie', 'beschreibung', 'warum', 'bild_url', 'vvk_bis', 'importiert', 'spotify_url', 'youtube_url', 'ticket_url'];
 export const PROFIL_HEADER = ['Bereich', 'Eintrag', 'Quelle'];
