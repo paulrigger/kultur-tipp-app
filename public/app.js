@@ -81,6 +81,7 @@ function currentArea() {
 }
 
 function openMenu() {
+  renderMenuFilter();
   menu.classList.add('open');
   menu.setAttribute('aria-hidden', 'false');
   menuOpen.setAttribute('aria-expanded', 'true');
@@ -158,16 +159,27 @@ function route() {
 
 // ---- Entdecken --------------------------------------------------------------
 
-function filterChips() {
+// Filters live in the menu (not on the feed). Changing one re-renders the current view.
+function renderMenuFilter() {
+  const box = document.getElementById('menu-filter');
+  if (!box) return;
   const f = state.filters;
-  const kats = state.meta?.kategorien ?? [];
   const regs = state.meta?.regionen ?? [];
   const chip = (label, active, onclick) => el('button', { class: 'chip', 'aria-pressed': String(active), onclick }, label);
-  return el('div', { class: 'chips', role: 'group', 'aria-label': 'Filter' },
-    chip('Alle Regionen', !f.region, () => { f.region = ''; route(); }),
-    ...regs.map((r) => chip(r, f.region === r, () => { f.region = f.region === r ? '' : r; route(); })),
-    chip(f.unbewertet ? 'Nur unbewertet ✓' : 'Nur unbewertet', f.unbewertet, () => { f.unbewertet = !f.unbewertet; route(); }),
+  box.replaceChildren(
+    el('p', { class: 'kicker' }, 'Filter'),
+    el('div', { class: 'chips', role: 'group', 'aria-label': 'Region' },
+      chip('Alle', !f.region, () => { f.region = ''; renderMenuFilter(); route(); }),
+      ...regs.map((r) => chip(r, f.region === r, () => { f.region = f.region === r ? '' : r; renderMenuFilter(); route(); }))),
+    el('div', { class: 'chips', role: 'group', 'aria-label': 'Bewertung' },
+      chip(f.unbewertet ? 'Nur unbewertet ✓' : 'Nur unbewertet', f.unbewertet, () => { f.unbewertet = !f.unbewertet; renderMenuFilter(); route(); })),
   );
+}
+
+function activeFilterNote() {
+  const f = state.filters;
+  const parts = [f.region, f.unbewertet ? 'nur unbewertet' : ''].filter(Boolean);
+  return parts.length ? el('p', { class: 'note' }, `Filter aktiv: ${parts.join(' · ')} (im Menü änderbar)`) : null;
 }
 
 function feedItem(t, big = false) {
@@ -197,7 +209,7 @@ async function showFeed({ kategorie = '' }) {
     const body = tips.length
       ? [feedItem(tips[0], true), ...tips.slice(1).map((t) => feedItem(t))]
       : [el('p', { class: 'muted' }, 'Keine Tipps mit diesen Filtern.')];
-    app.replaceChildren(...head, filterChips(), ...body,
+    app.replaceChildren(...head, activeFilterNote(), ...body,
       el('div', { class: 'section-head' }, el('h3', {}, 'Vorbei?'), el('button', { class: 'linkish', onclick: () => { location.hash = '#archiv'; } }, 'Archiv →')));
   } catch (e) {
     app.replaceChildren(el('p', { class: 'warn' }, e.message));
