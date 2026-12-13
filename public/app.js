@@ -7,7 +7,7 @@ const menuClose = document.getElementById('menu-close');
 const progress = document.getElementById('progress');
 
 const AREAS = ['entdecken', 'kategorien', 'naehe', 'merkliste'];
-const AREA_TITLES = { entdecken: 'Entdecken', kategorien: 'Kategorien', naehe: 'In der Nähe', merkliste: 'Merkliste', archiv: 'Archiv', profil: 'Profil & Quellen' };
+const AREA_TITLES = { entdecken: 'Entdecken', kategorien: 'Kategorien', naehe: 'In der Nähe', merkliste: 'Merkliste', archiv: 'Archiv', profil: 'Einstellungen' };
 const BEWERTUNGEN = ['👍', '👎', '🎟', '✓'];
 // Stored values stay the same (👍 👎 🎟 ✓); only the display changes: label + own icon, no emoji.
 const LABELS = { '👍': 'Gefällt', '👎': 'Kritisch', '🎟': 'War dort', '✓': 'Gesehen' };
@@ -735,8 +735,8 @@ async function showProfil() {
 
     app.replaceChildren(
       el('p', { class: 'kicker' }, 'Einstellungen'),
-      el('h1', { class: 'display' }, 'Profil'),
-      el('p', { class: 'lead' }, 'Was du magst, bestimmt die Empfehlungen. Quellen mit hoher Priorität werden zuerst durchsucht.'),
+      el('h1', { class: 'display' }, 'Einstellungen'),
+      el('p', { class: 'lead' }, 'Was du magst, bestimmt die Empfehlungen. Orte mit hoher Priorität werden zuerst durchsucht.'),
       el('div', { class: 'section-head' }, el('h3', {}, 'Profil')),
       pList,
       el('button', { class: 'small-btn', onclick: () => pList.append(profilRow()) }, '+ Eintrag'),
