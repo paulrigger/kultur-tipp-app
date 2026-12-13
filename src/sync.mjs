@@ -1,23 +1,26 @@
-// Sheet <-> SQLite synchronisation (Phase 1 + 2). SQLite is the truth; the Sheet is a mailbox.
+// Sheet <-> SQLite synchronisation. SQLite is the truth; the Sheet is a mailbox.
 //  1. Tabs Inbox and Feedback are created if missing (with header row).
 //  2. One-time migration of Tipps, Profil, Quellen into SQLite.
 //  3. Inbox rows with empty "importiert" are upserted (ratings are never overwritten), then marked.
-//  4. Feedback tab is rewritten completely; Profil tab is mirrored from SQLite.
+//  4. Enrichment of tips without image/description (rate-limited, never blocks).
+//  5. Geocoding of venues (cached, rate-limited).
+//  6. Push: one batch push for new tips, VVK reminders.
+//  7. Feedback tab rewritten; Profil and Quellen tabs mirrored from SQLite.
+import { mkdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import * as sheets from './sheets.mjs';
-import {
-  mapTippsRow, mapInboxRow, mapProfilRow, mapQuelleRow,
-  INBOX_HEADER, PROFIL_HEADER,
-} from './mapping.mjs';
+import { mapTippsRow, mapInboxRow, mapProfilRow, mapQuelleRow, INBOX_HEADER, PROFIL_HEADER } from './mapping.mjs';
 import { buildFeedbackRows, FEEDBACK_COLUMNS } from './feedback.mjs';
+import { enrichOne } from './enrich.mjs';
+import { geocodePending } from './geo.mjs';
+import { notifyImport, vvkReminders } from './push.mjs';
 
-const FEEDBACK_HEADER = FEEDBACK_COLUMNS;
-
-// Turns a 0-based row index into a 1-based A1 row number (row 0 = header, so data starts at row 2).
-const rowNo = (i) => i + 2;
+const QUELLEN_HEADER = ['Quelle', 'Ort / Typ', 'Priorität'];
+const rowNo = (i) => i + 2; // row 1 is the header
 
 export async function ensureTabs(cfg) {
   const titles = await sheets.getSheetTitles(cfg.keyFile, cfg.sheetId);
-  for (const [title, header] of [['Inbox', INBOX_HEADER], ['Feedback', FEEDBACK_HEADER]]) {
+  for (const [title, header] of [['Inbox', INBOX_HEADER], ['Feedback', FEEDBACK_COLUMNS]]) {
     if (!titles.includes(title)) {
       await sheets.addSheet(cfg.keyFile, cfg.sheetId, title);
       await sheets.replaceRange(cfg.keyFile, cfg.sheetId, title, [header]);
@@ -64,7 +67,7 @@ export async function migrateLegacy(db, cfg, now = new Date()) {
   return { tipps: t, profil: p, quellen: q };
 }
 
-// Upserts Inbox rows that have no "importiert" stamp yet. Existing ratings are kept.
+// Upserts Inbox rows without "importiert" stamp. Existing ratings are kept. Returns the new tips.
 export async function importInbox(db, cfg, now = new Date()) {
   const rows = await sheets.getRows(cfg.keyFile, cfg.sheetId, 'Inbox!A2:O');
   const stamp = now.toISOString();
@@ -81,47 +84,91 @@ export async function importInbox(db, cfg, now = new Date()) {
       warum = COALESCE(excluded.warum, tip.warum),
       bild_url = COALESCE(excluded.bild_url, tip.bild_url),
       vvk_bis = excluded.vvk_bis`);
+  const exists = db.prepare('SELECT 1 FROM tip WHERE id = ?');
 
-  let imported = 0;
+  const fresh = [];
   for (let i = 0; i < rows.length; i++) {
     const m = mapInboxRow(rows[i]);
     if (!m || m.importiert) continue;
+    const isNew = !exists.get(m.id);
     up.run(m);
     await sheets.setCell(cfg.keyFile, cfg.sheetId, 'Inbox', `O${rowNo(i)}`, stamp);
-    imported++;
+    if (isNew) fresh.push({ id: m.id, titel: m.titel });
   }
-  return { imported };
+  return fresh;
+}
+
+// Enrichment: tips with a link and no image/description yet. Max `limit` per run, sequential.
+export async function enrichPending(db, cfg, { limit = 10, wait = (ms) => new Promise((r) => setTimeout(r, ms)), enrich = enrichOne } = {}) {
+  const imgDir = join(dirname(cfg.dbPath ?? '/data/kultur.db'), 'bilder');
+  mkdirSync(imgDir, { recursive: true });
+  const todo = db.prepare(`SELECT * FROM tip WHERE link IS NOT NULL AND link <> ''
+    AND angereichert_am IS NULL ORDER BY termin_start IS NULL, termin_start LIMIT ?`).all(limit);
+  const upd = db.prepare(`UPDATE tip SET
+    beschreibung = COALESCE(?, beschreibung), beschreibung_quelle = COALESCE(?, beschreibung_quelle),
+    bild_file = COALESCE(?, bild_file), bild_quelle = COALESCE(?, bild_quelle),
+    termin_abweichung = COALESCE(?, termin_abweichung), angereichert_am = ?
+    WHERE id = ?`);
+  let done = 0, errors = 0;
+  for (const tip of todo) {
+    const patch = await enrich(tip, { imgDir });
+    if (patch.error) errors++;
+    upd.run(patch.beschreibung ?? null, patch.beschreibung_quelle ?? null, patch.bild_file ?? null,
+      patch.bild_quelle ?? null, patch.termin_abweichung ?? null,
+      new Date().toISOString(), tip.id);
+    done++;
+    await wait(1000);
+  }
+  return { bearbeitet: done, fehler: errors };
 }
 
 // Feedback tab: complete rewrite from SQLite (rated tips of the last 12 months).
 export async function writeFeedback(db, cfg, now = new Date()) {
   const tips = db.prepare('SELECT * FROM tip WHERE bewertung IS NOT NULL').all();
   const rows = buildFeedbackRows(tips, now);
-  await sheets.replaceRange(cfg.keyFile, cfg.sheetId, 'Feedback', [FEEDBACK_HEADER, ...rows]);
+  await sheets.replaceRange(cfg.keyFile, cfg.sheetId, 'Feedback', [FEEDBACK_COLUMNS, ...rows]);
   return { rows: rows.length };
 }
 
-// Profil tab: read-only mirror of SQLite (the task must not edit it). Only written if SQLite has content.
+// Profil and Quellen tabs: read-only mirror of SQLite. Only written if SQLite has content.
 export async function mirrorProfil(db, cfg) {
   const items = db.prepare('SELECT bereich, eintrag, quelle FROM profil_item ORDER BY id').all();
-  if (!items.length) return { skipped: true };
-  const values = items.map((r) => [r.bereich ?? '', r.eintrag ?? '', r.quelle ?? '']);
-  await sheets.replaceRange(cfg.keyFile, cfg.sheetId, 'Profil', [PROFIL_HEADER, ...values]);
-  return { rows: values.length };
+  const quellen = db.prepare('SELECT name, ort, prioritaet FROM quelle_item ORDER BY name').all();
+  const out = {};
+  if (items.length) {
+    const values = items.map((r) => [r.bereich ?? '', r.eintrag ?? '', r.quelle ?? '']);
+    await sheets.replaceRange(cfg.keyFile, cfg.sheetId, 'Profil', [PROFIL_HEADER, ...values]);
+    out.profil = values.length;
+  }
+  if (quellen.length) {
+    const values = quellen.map((r) => [r.name ?? '', r.ort ?? '', r.prioritaet ?? '']);
+    await sheets.replaceRange(cfg.keyFile, cfg.sheetId, 'Quellen', [QUELLEN_HEADER, ...values]);
+    out.quellen = values.length;
+  }
+  return out;
 }
 
-// Full cycle. Guarded so that two runs never overlap.
+// Full cycle. Guarded so that two runs never overlap. Each step is independent: one failing step does not stop the rest.
 let running = false;
-export async function syncOnce(db, cfg, now = new Date()) {
+export async function syncOnce(db, cfg, { now = new Date(), deps = {} } = {}) {
   if (running) return { busy: true };
   running = true;
+  const result = {};
+  const step = async (name, fn) => {
+    try { result[name] = await fn(); }
+    catch (e) { result[name] = { error: e.message }; }
+  };
   try {
-    await ensureTabs(cfg);
-    const migration = await migrateLegacy(db, cfg, now);
-    const inbox = await importInbox(db, cfg, now);
-    const feedback = await writeFeedback(db, cfg, now);
-    const profil = await mirrorProfil(db, cfg);
-    return { migration, inbox, feedback, profil };
+    await step('tabs', () => ensureTabs(cfg));
+    await step('migration', () => migrateLegacy(db, cfg, now));
+    let fresh = [];
+    await step('inbox', async () => { fresh = await importInbox(db, cfg, now); return { neu: fresh.length }; });
+    await step('enrich', () => enrichPending(db, { ...cfg, dbPath: cfg.dbPath }, deps.enrich ? { enrich: deps.enrich } : {}));
+    await step('geo', () => geocodePending(db, {}));
+    await step('push', async () => ({ import: await notifyImport(db, fresh, {}, now), ...(await vvkReminders(db, { now })) }));
+    await step('feedback', () => writeFeedback(db, cfg, now));
+    await step('mirror', () => mirrorProfil(db, cfg));
+    return result;
   } finally {
     running = false;
   }

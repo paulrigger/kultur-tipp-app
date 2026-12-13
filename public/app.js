@@ -1,31 +1,48 @@
-// Kultur PWA: typographic menu, four areas, feed and rating detail. Vanilla JS, no build step.
+// Kultur PWA: typographic menu, editorial feed, categories, map, saved list + calendar, poster detail, profile.
+// Vanilla JS, no build step. Server data is written with textContent only (never innerHTML).
 const app = document.getElementById('app');
 const menu = document.getElementById('menu');
 const menuOpen = document.getElementById('menu-open');
 const menuClose = document.getElementById('menu-close');
 const progress = document.getElementById('progress');
 
+const AREAS = ['entdecken', 'kategorien', 'naehe', 'merkliste'];
+const AREA_TITLES = { entdecken: 'Entdecken', kategorien: 'Kategorien', naehe: 'In der Nähe', merkliste: 'Merkliste', archiv: 'Archiv', profil: 'Profil & Quellen' };
 const BEWERTUNGEN = ['👍', '👎', '🎟', '✓'];
 const LABELS = { '👍': 'Mag', '👎': 'Mag nicht', '🎟': 'Gebucht', '✓': 'War dort' };
-const AREAS = ['entdecken', 'kategorien', 'naehe', 'merkliste'];
-const AREA_TITLES = { entdecken: 'Entdecken', kategorien: 'Kategorien', naehe: 'In der Nähe', merkliste: 'Merkliste' };
+const TAGCOLOR = { Ausstellungen: 'blue', Theater: 'orange', Konzerte: 'pink', Musik: 'yellow', Tanz: 'orange', Film: '', Literatur: 'blue', Performance: 'pink', Kunst: 'blue', Sonstiges: '' };
+const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
-// Create elements with textContent only; never innerHTML with server data.
+const state = {
+  filters: { kategorie: '', region: '', unbewertet: false },
+  meta: null,
+  monthOffset: 0,
+  selectedDay: null,
+};
+
+// ---- Helpers --------------------------------------------------------------
+
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === 'class') node.className = v;
+    else if (k === 'checked') node.checked = !!v;
+    else if (k === 'disabled') node.disabled = !!v;
     else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
     else if (v !== undefined && v !== null) node.setAttribute(k, v);
   }
-  for (const c of children) node.append(c instanceof Node ? c : document.createTextNode(c ?? ''));
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
   return node;
 }
 
-async function api(path, options) {
+async function api(path, options = {}) {
   const res = await fetch(path, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) },
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     credentials: 'same-origin',
   });
   if (res.status === 401) throw new Error('Nicht angemeldet – bitte den Login-Link öffnen.');
@@ -34,16 +51,37 @@ async function api(path, options) {
   return body;
 }
 
+// Termin as shown on the poster: keeps the original text, adds nothing invented.
+const terminText = (t) => t.termin_raw || (t.termin_start ? t.termin_start.replace('T', ' ') : '');
+const dayKey = (t) => (t.termin_start ? t.termin_start.slice(0, 10) : null);
+
+function tagFor(t) {
+  return el('span', { class: `tag ${TAGCOLOR[t.kategorie_brief] || ''}`.trim() }, t.kategorie_brief || 'Sonstiges');
+}
+
+function setBadge(n) {
+  if (!('setAppBadge' in navigator)) return;
+  (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+}
+
+async function refreshMeta() {
+  try {
+    state.meta = await api('/api/meta');
+    setBadge(state.meta.unread);
+  } catch { /* offline or logged out: keep last state */ }
+}
+
 // ---- Menu -----------------------------------------------------------------
 
 function currentArea() {
   const h = location.hash.replace(/^#/, '').split('/')[0];
-  return AREAS.includes(h) ? h : 'entdecken';
+  if (AREAS.includes(h) || ['archiv', 'profil'].includes(h)) return h;
+  if (h === 'kategorie' || h === 'tipp') return 'kategorien';
+  return 'entdecken';
 }
 
 function openMenu() {
   menu.classList.add('open');
-  menu.removeAttribute('hidden');
   menu.setAttribute('aria-hidden', 'false');
   menuOpen.setAttribute('aria-expanded', 'true');
   markActive();
@@ -65,29 +103,29 @@ function markActive() {
   });
   const idx = AREAS.indexOf(area);
   progress.querySelectorAll('span').forEach((s, i) => s.setAttribute('aria-current', String(i === idx)));
+  progress.hidden = idx < 0;
 }
 
 menuOpen.addEventListener('click', openMenu);
 menuClose.addEventListener('click', () => closeMenu());
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && menu.classList.contains('open')) closeMenu();
-});
-menu.querySelectorAll('.menu-item').forEach((b) => {
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.classList.contains('open')) closeMenu(); });
+menu.querySelectorAll('[data-area]').forEach((b) => {
   b.addEventListener('click', () => {
     location.hash = `#${b.dataset.area}`;
     closeMenu({ restoreFocus: false });
   });
 });
 
-// Horizontal swipe switches areas, as a bonus only (tap always works).
+// Horizontal swipe between the four areas: a bonus, tapping always works.
 let touchX = null;
 app.addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
 app.addEventListener('touchend', (e) => {
   if (touchX === null) return;
   const dx = e.changedTouches[0].clientX - touchX;
   touchX = null;
-  if (Math.abs(dx) < 60) return;
+  if (Math.abs(dx) < 70) return;
   const i = AREAS.indexOf(currentArea());
+  if (i < 0) return;
   const next = dx < 0 ? AREAS[i + 1] : AREAS[i - 1];
   if (next) location.hash = `#${next}`;
 }, { passive: true });
@@ -95,109 +133,463 @@ app.addEventListener('touchend', (e) => {
 // ---- Routing --------------------------------------------------------------
 
 window.addEventListener('hashchange', route);
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (e.data?.type === 'navigate' && e.data.url) {
+    const hash = e.data.url.includes('#') ? e.data.url.slice(e.data.url.indexOf('#')) : '#entdecken';
+    location.hash = hash;
+  }
+});
 
 function route() {
   markActive();
+  window.scrollTo(0, 0);
   const [head, ...rest] = location.hash.replace(/^#/, '').split('/');
   if (head === 'tipp' && rest[0]) return showDetail(decodeURIComponent(rest.join('/')));
-  const area = currentArea();
-  if (area === 'entdecken') return showFeed();
-  renderPlaceholder(area);
-}
-
-function renderPlaceholder(area) {
-  const texts = {
-    kategorien: 'Kategorien kommen im nächsten Schritt.',
-    naehe: 'Die Karte kommt, sobald die Orte Koordinaten haben.',
-    merkliste: 'Merken kommt mit dem Merk-Status.',
-  };
-  app.replaceChildren(
-    el('p', { class: 'kicker muted' }, AREA_TITLES[area]),
-    el('p', { class: 'placeholder' }, AREA_TITLES[area], el('small', {}, texts[area] ?? '')),
-  );
-}
-
-// ---- Feed (Entdecken) -----------------------------------------------------
-
-async function showFeed() {
-  app.replaceChildren(el('p', { class: 'muted' }, 'Lade …'));
-  try {
-    const tips = await api('/api/tips');
-    if (!tips.length) {
-      app.replaceChildren(
-        el('h1', { class: 'display' }, 'Was jetzt?'),
-        el('p', { class: 'muted' }, 'Noch keine Tipps. Sobald Tipps im Sheet stehen, erscheinen sie hier.'),
-      );
-      return;
-    }
-    app.replaceChildren(
-      el('h1', { class: 'display' }, 'Was jetzt?'),
-      el('p', { class: 'muted' }, 'Ausstellungen, Theater, Konzerte und mehr.'),
-      ...tips.map((t) =>
-        el('button', { class: 'feed-item', onclick: () => { location.hash = `#tipp/${encodeURIComponent(t.id)}`; } },
-          el('div', { class: 'titel' }, t.unread ? el('span', { class: 'marker', title: 'ungelesen' }) : null, t.titel || '(ohne Titel)'),
-          el('div', { class: 'meta' }, [t.termin_raw, t.ort, t.preis].filter(Boolean).join(' · ')),
-          t.bewertung ? el('div', { class: 'meta' }, `${t.bewertung} ${LABELS[t.bewertung]}`) : null,
-        )),
-    );
-  } catch (e) {
-    app.replaceChildren(el('p', { class: 'muted' }, e.message));
+  if (head === 'kategorie' && rest[0]) return showFeed({ kategorie: decodeURIComponent(rest.join('/')) });
+  switch (head) {
+    case 'kategorien': return showKategorien();
+    case 'naehe': return showNaehe();
+    case 'merkliste': return showMerkliste(rest[0] === 'kalender');
+    case 'archiv': return showArchiv();
+    case 'profil': return showProfil();
+    default: return showFeed({});
   }
 }
 
-// ---- Detail + rating --------------------------------------------------------
+// ---- Entdecken --------------------------------------------------------------
+
+function filterChips() {
+  const f = state.filters;
+  const kats = state.meta?.kategorien ?? [];
+  const regs = state.meta?.regionen ?? [];
+  const chip = (label, active, onclick) => el('button', { class: 'chip', 'aria-pressed': String(active), onclick }, label);
+  return el('div', { class: 'chips', role: 'group', 'aria-label': 'Filter' },
+    chip('Alle Regionen', !f.region, () => { f.region = ''; route(); }),
+    ...regs.map((r) => chip(r, f.region === r, () => { f.region = f.region === r ? '' : r; route(); })),
+    chip(f.unbewertet ? 'Nur unbewertet ✓' : 'Nur unbewertet', f.unbewertet, () => { f.unbewertet = !f.unbewertet; route(); }),
+  );
+}
+
+function feedItem(t, big = false) {
+  return el('button', { class: `feed-item${big ? ' lead-item' : ''}`, onclick: () => { location.hash = `#tipp/${encodeURIComponent(t.id)}`; } },
+    el('div', { class: 'titel' }, t.unread ? el('span', { class: 'dot', title: 'ungelesen' }) : null, t.titel || '(ohne Titel)'),
+    el('div', { class: 'meta' }, [terminText(t), t.ort, t.preis].filter(Boolean).join(' · ')),
+    el('div', { class: 'tags' }, tagFor(t), t.gemerkt ? el('span', { class: 'tag pink' }, 'Gemerkt') : null,
+      t.bewertung ? el('span', { class: 'tag' }, `${t.bewertung} ${LABELS[t.bewertung]}`) : null),
+  );
+}
+
+async function showFeed({ kategorie = '' }) {
+  app.replaceChildren(el('p', { class: 'muted' }, 'Lade …'));
+  if (!state.meta) await refreshMeta();
+  if (kategorie) state.filters.kategorie = kategorie;
+  try {
+    const q = new URLSearchParams({ view: 'feed' });
+    if (state.filters.kategorie) q.set('kategorie', state.filters.kategorie);
+    if (state.filters.region) q.set('region', state.filters.region);
+    if (state.filters.unbewertet) q.set('unbewertet', '1');
+    const tips = await api(`/api/tips?${q}`);
+    const head = kategorie
+      ? [el('p', { class: 'kicker' }, 'Kategorie'), el('h1', { class: 'display' }, kategorie),
+         el('button', { class: 'linkish', onclick: () => { state.filters.kategorie = ''; location.hash = '#kategorien'; } }, '← Alle Kategorien')]
+      : [el('h1', { class: 'display' }, 'Was jetzt?'), el('p', { class: 'lead' }, 'Ausstellungen, Theater, Konzerte und mehr – in Vorarlberg, Schweiz und Bodensee.')];
+    if (kategorie) state.filters.kategorie = kategorie;
+    const body = tips.length
+      ? [feedItem(tips[0], true), ...tips.slice(1).map((t) => feedItem(t))]
+      : [el('p', { class: 'muted' }, 'Keine Tipps mit diesen Filtern.')];
+    app.replaceChildren(...head, filterChips(), ...body,
+      el('div', { class: 'section-head' }, el('h3', {}, 'Vorbei?'), el('button', { class: 'linkish', onclick: () => { location.hash = '#archiv'; } }, 'Archiv →')));
+  } catch (e) {
+    app.replaceChildren(el('p', { class: 'warn' }, e.message));
+  }
+}
+
+async function showArchiv() {
+  app.replaceChildren(el('p', { class: 'muted' }, 'Lade …'));
+  try {
+    const tips = await api('/api/tips?view=archiv');
+    app.replaceChildren(el('p', { class: 'kicker' }, 'Archiv'), el('h1', { class: 'display' }, 'Vorbei'),
+      el('p', { class: 'lead muted' }, 'Vergangene Tipps. Deine Bewertungen bleiben erhalten.'),
+      ...(tips.length ? tips.map((t) => feedItem(t)) : [el('p', { class: 'muted' }, 'Noch nichts im Archiv.')]));
+  } catch (e) {
+    app.replaceChildren(el('p', { class: 'warn' }, e.message));
+  }
+}
+
+// ---- Kategorien -------------------------------------------------------------
+
+async function showKategorien() {
+  app.replaceChildren(el('p', { class: 'muted' }, 'Lade …'));
+  if (!state.meta) await refreshMeta();
+  try {
+    const tips = await api('/api/tips?view=feed');
+    const counts = Object.fromEntries((state.meta?.kategorien ?? []).map((k) => [k, 0]));
+    for (const t of tips) counts[t.kategorie_brief] = (counts[t.kategorie_brief] || 0) + 1;
+    app.replaceChildren(
+      el('p', { class: 'kicker' }, 'Index'),
+      el('h1', { class: 'display' }, 'Kategorien'),
+      el('ul', { class: 'index' }, (state.meta?.kategorien ?? []).map((k) =>
+        el('li', {}, el('button', { onclick: () => { location.hash = `#kategorie/${encodeURIComponent(k)}`; } },
+          k, el('span', { class: 'count' }, `${counts[k] ?? 0}`))))),
+    );
+  } catch (e) {
+    app.replaceChildren(el('p', { class: 'warn' }, e.message));
+  }
+}
+
+// ---- In der Nähe (map) ------------------------------------------------------
+
+let leafletReady = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (leafletReady) return leafletReady;
+  leafletReady = new Promise((resolve, reject) => {
+    const css = el('link', { rel: 'stylesheet', href: '/vendor/leaflet/leaflet.css' });
+    document.head.append(css);
+    const s = el('script', { src: '/vendor/leaflet/leaflet.js' });
+    s.onload = () => resolve(window.L);
+    s.onerror = () => reject(new Error('Karte konnte nicht geladen werden.'));
+    document.head.append(s);
+  });
+  return leafletReady;
+}
+
+// Haversine distance in km (client side; the user's position never leaves the device).
+function km(a, b) {
+  const R = 6371, rad = (d) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+async function showNaehe() {
+  const preview = el('div', { class: 'preview', 'aria-live': 'polite' });
+  const list = el('ul', { class: 'venue-list' });
+  const mapBox = el('div', { id: 'karte', role: 'region', 'aria-label': 'Karte mit Veranstaltungsorten' });
+  const status = el('p', { class: 'note' }, 'Lade Karte …');
+  app.replaceChildren(
+    el('p', { class: 'kicker' }, 'Umgebung'),
+    el('h1', { class: 'display' }, 'In der Nähe'),
+    status, mapBox, preview,
+    el('div', { class: 'section-head' }, el('h3', {}, 'Orte')),
+    list,
+  );
+
+  let points = [];
+  let me = null;
+  try {
+    points = await api('/api/karte');
+  } catch (e) {
+    status.textContent = e.message;
+    return;
+  }
+
+  let L;
+  try {
+    L = await loadLeaflet();
+  } catch (e) {
+    status.textContent = e.message;
+    return;
+  }
+
+  const map = L.map(mapBox).setView([47.5, 9.75], 10);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18, attribution: '© OpenStreetMap',
+  }).addTo(map);
+
+  const showPreview = (p) => {
+    const dist = me ? ` · ${km(me, p).toFixed(1).replace('.', ',')} km` : '';
+    preview.replaceChildren(
+      el('div', { class: 'section-head' }, el('h3', {}, p.titel)),
+      el('p', { class: 'meta' }, [p.venue, p.ort].filter(Boolean).join(', ') + dist),
+      el('button', { class: 'btn solid', onclick: () => { location.hash = `#tipp/${encodeURIComponent(p.id)}`; } }, 'Zum Tipp'),
+    );
+  };
+
+  const markers = points.map((p) => {
+    const m = L.circleMarker([p.lat, p.lon], { radius: 9, color: '#111', weight: 2, fillColor: '#F4F0E8', fillOpacity: 1 }).addTo(map);
+    m.on('click', () => showPreview(p));
+    m.bindTooltip(p.titel);
+    return { p, m };
+  });
+
+  const renderList = () => {
+    const sorted = [...points].sort((a, b) => (me ? km(me, a) - km(me, b) : a.titel.localeCompare(b.titel)));
+    list.replaceChildren(...sorted.map((p) => el('li', {},
+      el('button', { onclick: () => { showPreview(p); map.setView([p.lat, p.lon], 14); } },
+        el('div', {}, p.titel),
+        el('div', { class: 'meta' }, [p.venue, p.ort].filter(Boolean).join(', ') + (me ? ` · ${km(me, p).toFixed(1).replace('.', ',')} km` : ''))))));
+  };
+
+  status.textContent = points.length
+    ? `${points.length} Orte auf der Karte. Orte ohne Koordinaten fehlen, bis sie einmal gesucht wurden.`
+    : 'Noch keine Orte mit Koordinaten. Sie werden beim nächsten Sync gesucht.';
+  renderList();
+  if (points.length) map.fitBounds(points.map((p) => [p.lat, p.lon]), { padding: [30, 30], maxZoom: 13 });
+
+  if ('geolocation' in navigator) {
+    navigator.geolocation.getCurrentPosition((pos) => {
+      me = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+      L.circleMarker([me.lat, me.lon], { radius: 7, color: '#244BFA', fillColor: '#244BFA', fillOpacity: 1, weight: 3 }).addTo(map).bindTooltip('Du');
+      renderList();
+    }, () => { /* no permission: list stays alphabetic */ }, { enableHighAccuracy: false, timeout: 10_000, maximumAge: 600_000 });
+  }
+  setTimeout(() => map.invalidateSize(), 50);
+  markers.length = 0;
+}
+
+// ---- Merkliste + Kalender ---------------------------------------------------
+
+async function showMerkliste(kalender) {
+  app.replaceChildren(el('p', { class: 'muted' }, 'Lade …'));
+  try {
+    const tips = await api('/api/tips?view=merkliste');
+    const tabs = el('div', { class: 'chips', role: 'tablist' },
+      el('button', { class: 'chip', role: 'tab', 'aria-pressed': String(!kalender), onclick: () => { location.hash = '#merkliste'; } }, 'Liste'),
+      el('button', { class: 'chip', role: 'tab', 'aria-pressed': String(kalender), onclick: () => { location.hash = '#merkliste/kalender'; } }, 'Kalender'));
+    const head = [el('p', { class: 'kicker' }, 'Gesammelt'), el('h1', { class: 'display' }, 'Merkliste'), tabs];
+    if (!tips.length) {
+      app.replaceChildren(...head, el('p', { class: 'muted' }, 'Noch nichts gemerkt. Tippe auf einem Tipp auf „Merken“.'));
+      return;
+    }
+    if (!kalender) {
+      app.replaceChildren(...head, ...tips.map((t) => feedItem(t)));
+      return;
+    }
+    app.replaceChildren(...head, renderKalender(tips));
+  } catch (e) {
+    app.replaceChildren(el('p', { class: 'warn' }, e.message));
+  }
+}
+
+function renderKalender(tips) {
+  const byDay = {};
+  const undated = [];
+  for (const t of tips) {
+    const k = dayKey(t);
+    if (k) (byDay[k] ??= []).push(t);
+    else undated.push(t);
+  }
+  const now = new Date();
+  const base = new Date(now.getFullYear(), now.getMonth() + state.monthOffset, 1);
+  const year = base.getFullYear(), month = base.getMonth();
+  const offset = (base.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const iso = (d) => `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+  const cells = [];
+  for (let i = 0; i < offset; i++) cells.push(el('td'));
+  for (let d = 1; d <= daysInMonth; d++) {
+    const key = iso(d);
+    const has = !!byDay[key];
+    const pressed = state.selectedDay === key;
+    cells.push(el('td', {}, el('button', {
+      class: has ? 'has' : '', 'aria-pressed': String(pressed), disabled: !has,
+      'aria-label': `${d}. ${MONTHS[month]}${has ? ', gemerkte Tipps' : ''}`,
+      onclick: () => { state.selectedDay = key; route(); },
+    }, String(d))));
+  }
+  while (cells.length % 7) cells.push(el('td'));
+  const rows = [];
+  for (let i = 0; i < cells.length; i += 7) rows.push(el('tr', {}, cells.slice(i, i + 7)));
+
+  const dayTips = state.selectedDay && byDay[state.selectedDay] ? byDay[state.selectedDay] : [];
+  return el('div', {},
+    el('div', { class: 'month-nav' },
+      el('button', { class: 'linkish', 'aria-label': 'Vorheriger Monat', onclick: () => { state.monthOffset--; state.selectedDay = null; route(); } }, '‹'),
+      el('h3', {}, `${MONTHS[month]} ${year}`),
+      el('button', { class: 'linkish', 'aria-label': 'Nächster Monat', onclick: () => { state.monthOffset++; state.selectedDay = null; route(); } }, '›')),
+    el('table', { class: 'cal' },
+      el('thead', {}, el('tr', {}, WEEKDAYS.map((w) => el('th', { scope: 'col' }, w)))),
+      el('tbody', {}, rows)),
+    state.selectedDay ? el('div', { class: 'section-head' }, el('h3', {}, state.selectedDay.split('-').reverse().join('.'))) : null,
+    ...dayTips.map((t) => feedItem(t)),
+    undated.length ? el('div', { class: 'section-head' }, el('h3', {}, 'Ohne Datum')) : null,
+    ...undated.map((t) => feedItem(t)),
+  );
+}
+
+// ---- Detail (poster) ----------------------------------------------------------
 
 async function showDetail(id) {
   app.replaceChildren(el('p', { class: 'muted' }, 'Lade …'));
   try {
-    const tips = await api('/api/tips');
-    const t = tips.find((x) => x.id === id);
-    if (!t) throw new Error('Tipp nicht gefunden.');
+    const t = await api(`/api/tips/${encodeURIComponent(id)}`);
+    api(`/api/tips/${encodeURIComponent(id)}/gelesen`, { method: 'POST' }).then(() => refreshMeta()).catch(() => {});
 
     const status = el('span', { class: 'status', role: 'status' });
     const kommentar = el('textarea', { maxlength: '2000', placeholder: 'Kommentar (optional)', 'aria-label': 'Kommentar' }, t.kommentar || '');
-    let aktuell = t.bewertung;
+    let bewertung = t.bewertung;
+    let gemerkt = !!t.gemerkt;
 
-    const buttons = BEWERTUNGEN.map((b) => {
-      const btn = el('button', { class: 'btn', 'aria-pressed': String(aktuell === b), 'aria-label': LABELS[b], title: LABELS[b] }, b);
+    const posterImg = t.bild_url_local
+      ? el('img', { class: 'poster-img', src: t.bild_url_local, alt: t.titel || '', loading: 'lazy' })
+      : el('div', { class: `poster-img placeholder ${TAGCOLOR[t.kategorie_brief] || ''}`.trim(), 'aria-hidden': 'true' }, t.kategorie_brief || 'Kultur');
+
+    const ratingBtns = BEWERTUNGEN.map((b) => {
+      const btn = el('button', { class: 'btn rating', 'aria-pressed': String(bewertung === b), 'aria-label': LABELS[b], title: LABELS[b] }, b);
       btn.addEventListener('click', async () => {
-        aktuell = aktuell === b ? null : b;
-        buttons.forEach((x, i) => x.setAttribute('aria-pressed', String(aktuell === BEWERTUNGEN[i])));
+        bewertung = bewertung === b ? null : b;
+        ratingBtns.forEach((x, i) => x.setAttribute('aria-pressed', String(bewertung === BEWERTUNGEN[i])));
         await speichern();
       });
       return btn;
+    });
+
+    const merkBtn = el('button', { class: `btn${gemerkt ? ' save-on' : ''}`, 'aria-pressed': String(gemerkt) }, gemerkt ? 'Gemerkt ✓' : 'Merken');
+    merkBtn.addEventListener('click', async () => {
+      gemerkt = !gemerkt;
+      merkBtn.textContent = gemerkt ? 'Gemerkt ✓' : 'Merken';
+      merkBtn.classList.toggle('save-on', gemerkt);
+      merkBtn.setAttribute('aria-pressed', String(gemerkt));
+      try {
+        await api(`/api/tips/${encodeURIComponent(id)}/merken`, { method: 'POST', body: JSON.stringify({ gemerkt }) });
+      } catch (e) { status.textContent = e.message; }
     });
 
     async function speichern() {
       status.textContent = 'Speichere …';
       try {
         await api(`/api/tips/${encodeURIComponent(id)}/bewertung`, {
-          method: 'POST',
-          body: JSON.stringify({ bewertung: aktuell, kommentar: kommentar.value }),
+          method: 'POST', body: JSON.stringify({ bewertung, kommentar: kommentar.value }),
         });
         status.textContent = 'Gespeichert';
-      } catch (e) {
-        status.textContent = e.message;
-      }
+      } catch (e) { status.textContent = e.message; }
     }
 
+    const facts = el('dl', { class: 'facts' },
+      terminText(t) ? [el('dt', {}, 'Termin'), el('dd', {}, terminText(t))] : null,
+      t.venue || t.ort ? [el('dt', {}, 'Ort'), el('dd', {}, [t.venue, t.ort].filter(Boolean).join(', '))] : null,
+      t.preis ? [el('dt', {}, 'Preis'), el('dd', {}, t.preis)] : null,
+      [el('dt', {}, 'Region'), el('dd', {}, t.region)],
+    );
+
     app.replaceChildren(
-      el('button', { class: 'back', onclick: () => { location.hash = '#entdecken'; } }, '← Zurück'),
-      el('div', { class: 'detail-head' },
-        el('p', { class: 'kicker' }, t.sparte || t.kategorie || 'Tipp'),
-        el('h2', { class: 'title' }, t.titel || '(ohne Titel)'),
-      ),
-      el('p', { class: 'meta' }, [t.termin_raw, t.ort, t.preis].filter(Boolean).join(' · ')),
-      t.beschreibung ? el('p', {}, t.beschreibung) : null,
+      el('button', { class: 'back', onclick: () => history.back() }, '← Zurück'),
+      posterImg,
+      el('p', { class: 'kicker' }, t.kategorie_brief),
+      el('h2', { class: 'title' }, t.titel || '(ohne Titel)'),
+      facts,
+      t.termin_abweichung ? el('p', { class: 'warn' }, `Hinweis: ${t.termin_abweichung}. Bitte prüfen.`) : null,
+      t.beschreibung ? el('p', { class: 'lead' }, t.beschreibung) : null,
       t.warum ? el('p', { class: 'muted' }, `Warum für dich: ${t.warum}`) : null,
-      t.link ? el('p', {}, el('a', { href: t.link, target: '_blank', rel: 'noopener' }, 'Link / Tickets')) : null,
-      el('div', { class: 'bewertungen' }, ...buttons),
-      kommentar,
-      el('div', {}, el('button', { class: 'save', onclick: speichern }, 'Kommentar speichern'), status),
+      el('div', { class: 'actions' },
+        t.link ? el('a', { class: 'btn solid', href: t.link, target: '_blank', rel: 'noopener' }, 'Tickets & Infos →') : null,
+        merkBtn,
+        t.termin_start ? el('a', { class: 'btn', href: `/api/tips/${encodeURIComponent(id)}/ics`, download: '' }, 'In Kalender') : null,
+      ),
+      el('p', { class: 'kicker' }, 'Deine Bewertung'),
+      el('div', { class: 'ratings' }, ratingBtns),
+      el('div', { style: 'margin-top:12px' }, kommentar),
+      el('div', {}, el('button', { class: 'save', onclick: speichern }, 'Speichern'), status),
     );
   } catch (e) {
-    app.replaceChildren(el('p', { class: 'muted' }, e.message));
+    app.replaceChildren(el('p', { class: 'warn' }, e.message));
   }
 }
 
+// ---- Profil & Quellen + Benachrichtigungen -----------------------------------
+
+function profilRow(r = {}) {
+  return el('div', { class: 'edit-row' },
+    el('input', { type: 'text', placeholder: 'Bereich (z. B. Musik)', value: r.bereich || '', 'aria-label': 'Bereich', 'data-k': 'bereich' }),
+    el('input', { type: 'text', placeholder: 'Eintrag', value: r.eintrag || '', 'aria-label': 'Eintrag', 'data-k': 'eintrag' }),
+    el('input', { type: 'text', placeholder: 'Quelle (optional)', value: r.quelle || '', 'aria-label': 'Quelle', 'data-k': 'quelle' }),
+    el('button', { class: 'small-btn', onclick: (e) => e.currentTarget.parentElement.remove() }, 'Entfernen'),
+  );
+}
+
+function quelleRow(r = {}) {
+  const sel = el('select', { 'aria-label': 'Priorität', 'data-k': 'prioritaet' },
+    ['hoch', 'mittel', 'niedrig'].map((p) => el('option', { value: p, selected: p === (r.prioritaet || 'mittel') ? true : null }, p)));
+  return el('div', { class: 'edit-row' },
+    el('input', { type: 'text', placeholder: 'Name (z. B. Spielboden)', value: r.name || '', 'aria-label': 'Name', 'data-k': 'name' }),
+    el('div', { class: 'row2' },
+      el('input', { type: 'text', placeholder: 'Ort / Typ', value: r.ort || '', 'aria-label': 'Ort', 'data-k': 'ort' }), sel),
+    el('button', { class: 'small-btn', onclick: (e) => e.currentTarget.parentElement.remove() }, 'Entfernen'),
+  );
+}
+
+function collect(container) {
+  return [...container.children].map((row) => Object.fromEntries(
+    [...row.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.value.trim()])));
+}
+
+async function enablePush(status) {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('Dieses Gerät unterstützt keine Benachrichtigungen (iPhone: App zum Home-Bildschirm hinzufügen, iOS 16.4+).');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error('Benachrichtigungen wurden nicht erlaubt.');
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    const { publicKey } = await api('/api/push/key');
+    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlB64ToUint8(publicKey),
+    });
+    await api('/api/push/subscribe', { method: 'POST', body: JSON.stringify(sub.toJSON()) });
+    status.textContent = 'Benachrichtigungen sind aktiv.';
+  } catch (e) {
+    status.textContent = e.message;
+  }
+}
+
+function urlB64ToUint8(b64) {
+  const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+
+async function showProfil() {
+  app.replaceChildren(el('p', { class: 'muted' }, 'Lade …'));
+  try {
+    const { profil, quellen } = await api('/api/profil');
+    const pList = el('div', {}, profil.map(profilRow));
+    const qList = el('div', {}, quellen.map(quelleRow));
+    const status = el('span', { class: 'status', role: 'status' });
+    const pushStatus = el('p', { class: 'note' });
+
+    const save = async () => {
+      status.textContent = 'Speichere …';
+      try {
+        await api('/api/profil', {
+          method: 'PUT',
+          body: JSON.stringify({ profil: collect(pList).map((r) => ({ bereich: r.bereich, eintrag: r.eintrag, quelle: r.quelle })), quellen: collect(qList) }),
+        });
+        status.textContent = 'Gespeichert. Das Sheet wird beim nächsten Sync angeglichen.';
+      } catch (e) { status.textContent = e.message; }
+    };
+
+    app.replaceChildren(
+      el('p', { class: 'kicker' }, 'Einstellungen'),
+      el('h1', { class: 'display' }, 'Profil'),
+      el('p', { class: 'lead' }, 'Was du magst, bestimmt die Empfehlungen. Quellen mit hoher Priorität werden zuerst durchsucht.'),
+      el('div', { class: 'section-head' }, el('h3', {}, 'Profil')),
+      pList,
+      el('button', { class: 'small-btn', onclick: () => pList.append(profilRow()) }, '+ Eintrag'),
+      el('div', { class: 'section-head' }, el('h3', {}, 'Quellen')),
+      qList,
+      el('button', { class: 'small-btn', onclick: () => qList.append(quelleRow()) }, '+ Quelle'),
+      el('div', { class: 'actions' }, el('button', { class: 'save', onclick: save }, 'Speichern'), status),
+      el('div', { class: 'section-head' }, el('h3', {}, 'Benachrichtigungen')),
+      el('p', { class: 'note' }, 'Ein Hinweis, wenn neue Tipps da sind und wenn ein Vorverkauf bald endet. Auf dem iPhone nur aus der Home-Bildschirm-App.'),
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn solid', onclick: () => enablePush(pushStatus) }, 'Benachrichtigungen aktivieren'),
+        el('button', { class: 'btn', onclick: async () => {
+          try { const r = await api('/api/admin/test-push', { method: 'POST' }); pushStatus.textContent = `Test gesendet an ${r.sent} Gerät(e).`; }
+          catch (e) { pushStatus.textContent = e.message; }
+        } }, 'Testnachricht')),
+      pushStatus,
+    );
+  } catch (e) {
+    app.replaceChildren(el('p', { class: 'warn' }, e.message));
+  }
+}
+
+// ---- Start ------------------------------------------------------------------
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+refreshMeta();
 route();

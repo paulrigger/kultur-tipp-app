@@ -1,4 +1,6 @@
-// Tips and ratings (Phase 2). Pure validation + thin SQLite access.
+// Tips, ratings and the saved list (Merkliste). Pure validation + SQLite access.
+import { kategorieFor, regionFor, KATEGORIEN } from './categories.mjs';
+
 export const BEWERTUNGEN = ['👍', '👎', '🎟', '✓'];
 export const KOMMENTAR_MAX = 2000;
 
@@ -26,12 +28,52 @@ export function setBewertung(db, id, input, now = new Date()) {
   return res.changes > 0;
 }
 
-export function getTip(db, id) {
-  return db.prepare('SELECT * FROM tip WHERE id = ?').get(id) ?? null;
+// Saved list flag (Merk-Status). Returns false if the tip does not exist.
+export function setGemerkt(db, id, gemerkt, now = new Date()) {
+  const res = db
+    .prepare('UPDATE tip SET gemerkt = ?, gemerkt_am = ? WHERE id = ?')
+    .run(gemerkt ? 1 : 0, gemerkt ? now.toISOString() : null, id);
+  return res.changes > 0;
 }
 
-export function listTips(db) {
-  return db
-    .prepare('SELECT * FROM tip WHERE archived = 0 ORDER BY termin_start IS NULL, termin_start, titel')
-    .all();
+// Local calendar date (Europe/Vienna) as YYYY-MM-DD.
+export function todayVienna(now = new Date()) {
+  return now.toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' });
 }
+
+// Adds derived fields used by the UI. Pure.
+export function decorate(t, today) {
+  const past = !!(t.termin_start && t.termin_start.slice(0, 10) < today);
+  return {
+    ...t,
+    kategorie_brief: kategorieFor(t.sparte),
+    region: regionFor(t.ort),
+    past,
+    gemerkt: !!t.gemerkt,
+    bild_url_local: t.bild_file ? `/api/bild/${encodeURIComponent(t.id)}` : null,
+  };
+}
+
+export function getTip(db, id, now = new Date()) {
+  const t = db.prepare('SELECT * FROM tip WHERE id = ?').get(id);
+  return t ? decorate(t, todayVienna(now)) : null;
+}
+
+// Views: "feed" (upcoming + undated), "archiv" (past), "merkliste" (saved).
+// Filters: kategorie (Brief category), region, unbewertet (only unrated).
+export function listTips(db, opts = {}, now = new Date()) {
+  const today = todayVienna(now);
+  const rows = db.prepare('SELECT * FROM tip WHERE archived = 0 ORDER BY termin_start IS NULL, termin_start, titel').all();
+  return rows
+    .map((t) => decorate(t, today))
+    .filter((t) => {
+      if (opts.view === 'archiv') return t.past;
+      if (opts.view === 'merkliste') return t.gemerkt && !t.past;
+      return !t.past;
+    })
+    .filter((t) => !opts.kategorie || t.kategorie_brief === opts.kategorie)
+    .filter((t) => !opts.region || t.region === opts.region)
+    .filter((t) => !opts.unbewertet || !t.bewertung);
+}
+
+export const FILTER_KATEGORIEN = KATEGORIEN;

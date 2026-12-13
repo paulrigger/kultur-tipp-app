@@ -30,12 +30,39 @@ CREATE TABLE IF NOT EXISTS quelle_item (
 CREATE TABLE IF NOT EXISTS push_sub (endpoint TEXT PRIMARY KEY, keys_json TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS notified (tip_id TEXT, kind TEXT, sent_at TEXT, PRIMARY KEY (tip_id, kind));
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS geo (
+  ort TEXT PRIMARY KEY, lat REAL, lon REAL, status TEXT, geprueft_am TEXT
+);
 `;
+
+// Columns added after the first release. ALTER only when missing, so old databases keep working.
+const COLUMNS = {
+  tip: {
+    gemerkt: 'INTEGER DEFAULT 0',
+    gemerkt_am: 'TEXT',
+    region: 'TEXT',
+    kategorie_brief: 'TEXT',
+    bild_quelle: 'TEXT',
+    termin_ende: 'TEXT',
+    termin_abweichung: 'TEXT',
+    angereichert_am: 'TEXT',
+  },
+};
+
+function ensureColumns(db) {
+  for (const [table, cols] of Object.entries(COLUMNS)) {
+    const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+    for (const [name, type] of Object.entries(cols)) {
+      if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    }
+  }
+}
 
 export function openDb(path) {
   mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  ensureColumns(db);
   return db;
 }
