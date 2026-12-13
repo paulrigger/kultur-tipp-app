@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractLogoUrl, siteOf, initialsOf } from '../src/logos.mjs';
+import { extractLogoUrl, extractLogoCandidates, siteOf, initialsOf } from '../src/logos.mjs';
+
+test('extractLogoCandidates: alle Kandidaten, ohne Dubletten, in Reihenfolge', () => {
+  const html = '<meta property="og:logo" content="/l.svg"><link rel="icon" href="/f.ico"><link rel="apple-touch-icon" href="/t.png"><link rel="icon" href="/t.png">';
+  assert.deepEqual(extractLogoCandidates(html, 'https://x.at/'), ['https://x.at/l.svg', 'https://x.at/t.png', 'https://x.at/f.ico']);
+});
 
 test('extractLogoUrl: apple-touch-icon vor favicon, relative URLs werden aufgelöst', () => {
   const html = '<link rel="icon" href="/fav.ico"><link rel="apple-touch-icon" href="img/touch.png">';

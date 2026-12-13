@@ -219,6 +219,12 @@ function activeFilterNote() {
   return parts.length ? el('p', { class: 'note' }, `Filter aktiv: ${parts.join(' · ')} (im Menü änderbar)`) : null;
 }
 
+// Tiny venue logo next to the category tag. Only real logos; no logo means nothing shown in the list.
+function venueTiny(t) {
+  if (!t.logo_url) return null;
+  return el('img', { class: 'venue-tiny', src: t.logo_url, alt: t.venue || '', title: t.venue || '', loading: 'lazy' });
+}
+
 // Venue logo from the venue's own site, or the venue's initials on a neutral square (never an invented logo).
 function venueMark(t, size = 'sm') {
   if (t.logo_url) return el('img', { class: `venue-logo ${size}`, src: t.logo_url, alt: t.venue || '', loading: 'lazy' });
@@ -237,11 +243,9 @@ function hashId(s) {
 
 function feedItem(t, big = false) {
   if (t.bild_url_local && (big || hashId(t.id) % 4 === 0)) return feedItemLarge(t);
-  const thumb = el('div', { class: 'thumb' },
-    t.bild_url_local ? el('img', { class: 'thumb-img', src: t.bild_url_local, alt: '', loading: 'lazy' }) : null,
-    t.logo_url
-      ? el('img', { class: 'venue-mini', src: t.logo_url, alt: '', loading: 'lazy' })
-      : el('span', { class: 'venue-mini txt', 'aria-hidden': 'true' }, t.venue_kuerzel || ''));
+  const thumb = t.bild_url_local
+    ? el('div', { class: 'thumb' }, el('img', { class: 'thumb-img', src: t.bild_url_local, alt: '', loading: 'lazy' }))
+    : null;
   const btn = el('button', { class: `feed-item${big ? ' lead-item' : ''}`, onclick: () => { location.hash = `#tipp/${encodeURIComponent(t.id)}`; } },
     el('div', { class: 'row' },
       el('div', { class: 'row-text' },
@@ -250,7 +254,7 @@ function feedItem(t, big = false) {
       ),
       thumb,
     ),
-    el('div', { class: 'tags' }, tagFor(t), t.gemerkt ? el('span', { class: 'tag pink' }, 'Gemerkt') : null,
+    el('div', { class: 'tags' }, venueTiny(t), tagFor(t), t.gemerkt ? el('span', { class: 'tag pink' }, 'Gemerkt') : null,
       t.bewertung ? el('span', { class: 'tag' }, LABELS[t.bewertung]) : null),
   );
   const wrap = el('div', { class: 'feed-wrap' }, btn);
@@ -261,14 +265,10 @@ function feedItem(t, big = false) {
 // Large entry: the picture full width, title and meta underneath. Same swipe and tap behaviour as the small one.
 function feedItemLarge(t) {
   const btn = el('button', { class: 'feed-item large', onclick: () => { location.hash = `#tipp/${encodeURIComponent(t.id)}`; } },
-    el('div', { class: 'big-img' },
-      el('img', { src: t.bild_url_local, alt: '', loading: 'lazy' }),
-      t.logo_url
-        ? el('img', { class: 'venue-mini', src: t.logo_url, alt: '', loading: 'lazy' })
-        : el('span', { class: 'venue-mini txt', 'aria-hidden': 'true' }, t.venue_kuerzel || '')),
+    el('div', { class: 'big-img' }, el('img', { src: t.bild_url_local, alt: '', loading: 'lazy' })),
     el('div', { class: 'titel' }, t.unread ? el('span', { class: 'dot', title: 'ungelesen' }) : null, t.titel || '(ohne Titel)'),
     el('div', { class: 'meta' }, [t.venue, terminText(t), t.preis].filter(Boolean).join(' · ')),
-    el('div', { class: 'tags' }, tagFor(t), t.gemerkt ? el('span', { class: 'tag pink' }, 'Gemerkt') : null,
+    el('div', { class: 'tags' }, venueTiny(t), tagFor(t), t.gemerkt ? el('span', { class: 'tag pink' }, 'Gemerkt') : null,
       t.bewertung ? el('span', { class: 'tag' }, LABELS[t.bewertung]) : null),
   );
   const wrap = el('div', { class: 'feed-wrap' }, btn);

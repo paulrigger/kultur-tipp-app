@@ -7,6 +7,8 @@ const UA = 'kultur-app/0.1 (private Kulturtipps; contact: owner)';
 const MAX_HTML = 2 * 1024 * 1024;
 const MAX_IMG = 5 * 1024 * 1024;
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+// Logos may also be vector or icon files. Event pictures never are (site logos are SVG and would be wrong there).
+export const LOGO_EXT = { ...EXT, 'image/svg+xml': 'svg', 'image/x-icon': 'ico', 'image/vnd.microsoft.icon': 'ico' };
 
 // Pure: extracts the first schema.org Event from JSON-LD blocks (also inside @graph or arrays).
 export function parseJsonLdEvent(html) {
@@ -78,11 +80,11 @@ export async function fetchPage(url) {
 }
 
 // Downloads an image into dir and returns the file name, or null if not an image or too big.
-export async function downloadImage(url, dir, id) {
+export async function downloadImage(url, dir, id, { types = EXT } = {}) {
   const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15_000), redirect: 'follow' });
   if (!res.ok) throw new Error(`Bild ${res.status}`);
   const type = (res.headers.get('content-type') || '').split(';')[0].trim();
-  const ext = EXT[type];
+  const ext = types[type];
   if (!ext) return null;
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length > MAX_IMG) return null;

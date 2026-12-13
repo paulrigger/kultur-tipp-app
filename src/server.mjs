@@ -31,7 +31,7 @@ const MIME = {
   '.jpg': 'image/jpeg', '.gif': 'image/gif', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
 };
-const IMG_TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+const IMG_TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', ico: 'image/x-icon' };
 
 const db = openDb(DB_PATH);
 ensureVapid(db, PUBLIC_URL);
@@ -221,7 +221,12 @@ const server = createServer(async (req, res) => {
     try {
       const data = await readFile(join(DATA_DIR, 'logos', row.file));
       const type = IMG_TYPES[extname(row.file).slice(1)] || 'application/octet-stream';
-      return send(res, 200, data, { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400' });
+      // Logos are images only: no scripts even if someone opens an SVG directly.
+      return send(res, 200, data, {
+        'Content-Type': type, 'Cache-Control': 'private, max-age=86400',
+        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:",
+        'X-Content-Type-Options': 'nosniff',
+      });
     } catch {
       return send(res, 404, 'nicht gefunden');
     }
