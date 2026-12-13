@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 236" role="img" aria-label="kultur Logo">
+  <!-- Orange: large field bottom right -->
+  <path d="M20 231 L115 155 L150 90 L255 180 L255 231 Z" fill="#FF542D"/>
+  <!-- Cobalt: arc from the top of the bar, down to the centre -->
+  <path d="M7 31 A200 200 0 0 1 173 131 L130 156 A150 150 0 0 0 5 81 Z" fill="#244BFA"/>
+  <!-- Cobalt: sliver between orange and black -->
+  <path d="M100 140 L122 160 L165 231 L112 231 Z" fill="#244BFA"/>
+  <!-- Black: lower right block -->
+  <path d="M130 117 L157 107 L255 195 L255 231 L185 231 Z" fill="#111111"/>
+  <!-- Black: diagonal stroke from top right to bottom left -->
+  <path d="M185 0 L227 0 L30 233 L0 215 Z" fill="#111111"/>
+  <!-- Black: vertical bar on the left -->
+  <rect x="0" y="0" width="57" height="231" fill="#111111"/>
+</svg>
