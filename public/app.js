@@ -628,7 +628,7 @@ async function showDetail(id) {
             history.back();
           } catch (e) { status.textContent = e.message; }
         } }, t.uninteressant ? 'Wieder einblenden' : 'Nicht interessant'),
-        t.link ? el('a', { class: 'btn solid', href: t.link, target: '_blank', rel: 'noopener' }, 'Tickets & Infos →') : null,
+        t.link ? el('a', { class: 'btn solid', href: t.link, target: '_blank', rel: 'noopener' }, 'Zur Event-Seite →') : null,
         el('a', { class: 'btn', href: t.spotify_url || `https://open.spotify.com/search/${encodeURIComponent(t.titel || '')}`, target: '_blank', rel: 'noopener' },
           t.spotify_url ? 'Spotify' : 'Spotify (Suche)'),
         el('a', { class: 'btn', href: t.youtube_url || `https://www.youtube.com/results?search_query=${encodeURIComponent([t.titel, t.venue].filter(Boolean).join(' '))}`, target: '_blank', rel: 'noopener' },
