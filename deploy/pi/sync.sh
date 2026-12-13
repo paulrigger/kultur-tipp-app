@@ -12,6 +12,12 @@ as_pi() { runuser -u pi -- env PATH="$NODE_BIN:/usr/bin:/bin" "$@"; }
 BEFORE=$(as_pi git -C "$DEPLOY" rev-parse HEAD) || { log "FEHLER: kein Git-Stand in $DEPLOY"; exit 1; }
 as_pi git -C "$DEPLOY" fetch -q origin main || { log "WARN: fetch fehlgeschlagen"; exit 0; }
 AFTER=$(as_pi git -C "$DEPLOY" rev-parse origin/main)
+
+# Abhängigkeiten immer prüfen, auch ohne neuen Stand (sonst bleibt ein fehlgeschlagener Install unbemerkt).
+if [ ! -d "$DEPLOY/node_modules/web-push" ]; then
+  as_pi sh -c "cd $DEPLOY && npm ci --omit=dev --no-audit --no-fund" >/dev/null 2>&1 \
+    && log "Abhängigkeiten installiert" || log "FEHLER: npm ci fehlgeschlagen"
+fi
 [ "$BEFORE" = "$AFTER" ] && exit 0
 
 as_pi git -C "$DEPLOY" reset -q --hard origin/main
