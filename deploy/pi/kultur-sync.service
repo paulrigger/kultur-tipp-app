@@ -1,0 +1,8 @@
+[Unit]
+Description=Kultur-App: neuen Stand aus ~/git/kultur.git holen, testen, neu starten
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/home/pi/kultur/deploy/pi/sync.sh
