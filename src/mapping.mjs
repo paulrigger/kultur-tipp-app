@@ -1,6 +1,7 @@
 // Pure mapping from Sheet rows to SQLite rows (no I/O, testable offline).
 import { createHash } from 'node:crypto';
 import { BEWERTUNGEN } from './tips.mjs';
+import { cleanText } from './text.mjs';
 
 const MONTHS = {};
 
@@ -25,10 +26,8 @@ export function parseTermin(raw) {
   return null;
 }
 
-const clean = (v) => {
-  const t = (v ?? '').toString().trim();
-  return t === '' ? null : t;
-};
+// Sheet cells: entities decoded, empty or "null" cells become null.
+const clean = (v) => cleanText(v);
 
 // Tipps tab: A Lauf | B Termin | C Was/Wer | D Sparte | E Venue | F Ort | G Preis | H Link | I Kategorie | J Warum | K Bewertung | L Kommentar
 export function mapTippsRow(row, migratedAt) {

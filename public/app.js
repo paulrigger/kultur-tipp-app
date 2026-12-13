@@ -89,6 +89,12 @@ async function api(path, options = {}) {
 
 // Termin as shown on the poster: keeps the original text, adds nothing invented.
 const terminText = (t) => t.termin_raw || (t.termin_start ? t.termin_start.replace('T', ' ') : '');
+// A price only if there is one: placeholders such as "s. Link", "unbekannt" or "k.A." are left out.
+const PREIS_PLATZHALTER = /^(unbekannt|s\.?\s*link|k\.?\s*a\.?|-+|—|n\.?\s*a\.?|null)$/i;
+function preisText(t) {
+  const p = (t.preis ?? '').trim();
+  return p && !PREIS_PLATZHALTER.test(p) ? p : null;
+}
 const dayKey = (t) => (t.termin_start ? t.termin_start.slice(0, 10) : null);
 
 // Category tag: tapping it filters the feed by that category (the tag sits inside a list button, so stop the tap there).
@@ -268,7 +274,7 @@ function feedItem(t, big = false) {
     el('div', { class: 'row' },
       el('div', { class: 'row-text' },
         el('div', { class: 'titel' }, t.unread ? el('span', { class: 'dot', title: 'ungelesen' }) : null, t.titel || '(ohne Titel)'),
-        el('div', { class: 'meta' }, [t.venue, terminText(t), t.preis].filter(Boolean).join(' · ')),
+        el('div', { class: 'meta' }, [t.venue, terminText(t), preisText(t)].filter(Boolean).join(' · ')),
       ),
       thumb,
     ),
@@ -285,7 +291,7 @@ function feedItemLarge(t) {
   const btn = el('button', { class: 'feed-item large', onclick: () => { location.hash = `#tipp/${encodeURIComponent(t.id)}`; } },
     el('div', { class: 'big-img' }, el('img', { src: t.bild_url_local, alt: '', loading: 'lazy' })),
     el('div', { class: 'titel' }, t.unread ? el('span', { class: 'dot', title: 'ungelesen' }) : null, t.titel || '(ohne Titel)'),
-    el('div', { class: 'meta' }, [t.venue, terminText(t), t.preis].filter(Boolean).join(' · ')),
+    el('div', { class: 'meta' }, [t.venue, terminText(t), preisText(t)].filter(Boolean).join(' · ')),
     el('div', { class: 'tags' }, venueTiny(t), tagFor(t), t.gemerkt ? el('span', { class: 'tag pink' }, 'Gemerkt') : null,
       t.bewertung ? el('span', { class: 'tag' }, LABELS[t.bewertung]) : null),
   );
@@ -626,7 +632,7 @@ async function showDetail(id) {
     const facts = el('dl', { class: 'facts' },
       terminText(t) ? [el('dt', {}, 'Termin'), el('dd', {}, terminText(t))] : null,
       t.venue || t.ort ? [el('dt', {}, 'Ort'), el('dd', {}, [t.venue, t.ort].filter(Boolean).join(', '))] : null,
-      t.preis ? [el('dt', {}, 'Preis'), el('dd', {}, t.preis)] : null,
+      preisText(t) ? [el('dt', {}, 'Preis'), el('dd', {}, preisText(t))] : null,
       [el('dt', {}, 'Region'), el('dd', {}, t.region)],
     );
 

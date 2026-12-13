@@ -2,6 +2,7 @@
 // Order: JSON-LD schema.org/Event -> og:/twitter: meta. Image and description from the Sheet win over the page.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { cleanText } from './text.mjs';
 
 const UA = 'kultur-app/0.1 (private Kulturtipps; contact: owner)';
 const MAX_HTML = 2 * 1024 * 1024;
@@ -101,8 +102,9 @@ export async function enrichOne(tip, { imgDir, fetchPageFn = fetchPage, download
     const html = await fetchPageFn(tip.link);
     const info = extractEventInfo(html);
     const patch = {};
-    if (!tip.beschreibung && info.description) {
-      patch.beschreibung = info.description.slice(0, 400);
+    const desc = cleanText(info.description);
+    if (!tip.beschreibung && desc) {
+      patch.beschreibung = desc.slice(0, 400);
       patch.beschreibung_quelle = info.source === 'jsonld' ? 'jsonld' : 'og';
     }
     const imgUrl = tip.bild_url || info.image;
