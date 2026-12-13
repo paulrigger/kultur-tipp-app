@@ -12,6 +12,7 @@ import { ensureVapid, publicKey, saveSubscription, removeSubscription, unreadCou
 import { listProfil, replaceProfil, replaceQuellen } from './profil.mjs';
 import { tipToIcs } from './ics.mjs';
 import { geoKey } from './geo.mjs';
+import { attachLogos } from './logos.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(__dirname, '..', 'public');
@@ -126,12 +127,12 @@ const server = createServer(async (req, res) => {
 
   // Tips
   if (p === '/api/tips' && m === 'GET') {
-    return guarded(res, () => send(res, 200, listTips(db, {
+    return guarded(res, () => send(res, 200, attachLogos(db, listTips(db, {
       view: url.searchParams.get('view') || 'feed',
       kategorie: url.searchParams.get('kategorie') || undefined,
       region: url.searchParams.get('region') || undefined,
       unbewertet: url.searchParams.get('unbewertet') === '1',
-    })));
+    }))));
   }
   if (p === '/api/meta' && m === 'GET') {
     return send(res, 200, {
@@ -146,7 +147,7 @@ const server = createServer(async (req, res) => {
     const action = tipRoute[2] ?? '';
     if (action === '' && m === 'GET') {
       const t = getTip(db, id);
-      return t ? send(res, 200, t) : send(res, 404, { error: 'Tipp nicht gefunden' });
+      return t ? send(res, 200, attachLogos(db, [t])[0]) : send(res, 404, { error: 'Tipp nicht gefunden' });
     }
     if (action === '/gelesen' && m === 'POST') {
       db.prepare('UPDATE tip SET unread = 0 WHERE id = ?').run(id);
@@ -186,6 +187,20 @@ const server = createServer(async (req, res) => {
     try {
       const data = await readFile(join(IMG_DIR, row.bild_file));
       const type = IMG_TYPES[extname(row.bild_file).slice(1)] || 'application/octet-stream';
+      return send(res, 200, data, { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400' });
+    } catch {
+      return send(res, 404, 'nicht gefunden');
+    }
+  }
+
+  // Venue logos (from the venue's own website, stored locally)
+  const logoRoute = /^\/api\/logo\/([^/]+)$/.exec(p);
+  if (logoRoute && m === 'GET') {
+    const row = db.prepare("SELECT file FROM venue_logo WHERE venue = ? AND status = 'ok'").get(decodeURIComponent(logoRoute[1]));
+    if (!row?.file || row.file.includes('/')) return send(res, 404, 'nicht gefunden');
+    try {
+      const data = await readFile(join(DATA_DIR, 'logos', row.file));
+      const type = IMG_TYPES[extname(row.file).slice(1)] || 'application/octet-stream';
       return send(res, 200, data, { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400' });
     } catch {
       return send(res, 404, 'nicht gefunden');

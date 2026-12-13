@@ -13,6 +13,7 @@ import { mapTippsRow, mapInboxRow, mapProfilRow, mapQuelleRow, INBOX_HEADER, PRO
 import { buildFeedbackRows, FEEDBACK_COLUMNS } from './feedback.mjs';
 import { enrichOne } from './enrich.mjs';
 import { geocodePending } from './geo.mjs';
+import { fetchPendingLogos } from './logos.mjs';
 import { notifyImport, vvkReminders } from './push.mjs';
 
 const QUELLEN_HEADER = ['Quelle', 'Ort / Typ', 'Priorität'];
@@ -164,6 +165,7 @@ export async function syncOnce(db, cfg, { now = new Date(), deps = {} } = {}) {
     let fresh = [];
     await step('inbox', async () => { fresh = await importInbox(db, cfg, now); return { neu: fresh.length }; });
     await step('enrich', () => enrichPending(db, { ...cfg, dbPath: cfg.dbPath }, deps.enrich ? { enrich: deps.enrich } : {}));
+    await step('logos', () => fetchPendingLogos(db, { dataDir: dirname(cfg.dbPath ?? '/data/kultur.db') }));
     await step('geo', () => geocodePending(db, {}));
     await step('push', async () => ({ import: await notifyImport(db, fresh, {}, now), ...(await vvkReminders(db, { now })) }));
     await step('feedback', () => writeFeedback(db, cfg, now));

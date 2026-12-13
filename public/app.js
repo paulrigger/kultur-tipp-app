@@ -182,10 +182,21 @@ function activeFilterNote() {
   return parts.length ? el('p', { class: 'note' }, `Filter aktiv: ${parts.join(' · ')} (im Menü änderbar)`) : null;
 }
 
+// Venue logo from the venue's own site, or the venue's initials on a neutral square (never an invented logo).
+function venueMark(t, size = 'sm') {
+  if (t.logo_url) return el('img', { class: `venue-logo ${size}`, src: t.logo_url, alt: t.venue || '', loading: 'lazy' });
+  return el('span', { class: `venue-mark ${size}`, 'aria-hidden': 'true', title: t.venue || '' }, t.venue_kuerzel || '?');
+}
+
 function feedItem(t, big = false) {
   return el('button', { class: `feed-item${big ? ' lead-item' : ''}`, onclick: () => { location.hash = `#tipp/${encodeURIComponent(t.id)}`; } },
-    el('div', { class: 'titel' }, t.unread ? el('span', { class: 'dot', title: 'ungelesen' }) : null, t.titel || '(ohne Titel)'),
-    el('div', { class: 'meta' }, [terminText(t), t.ort, t.preis].filter(Boolean).join(' · ')),
+    el('div', { class: 'row' },
+      venueMark(t),
+      el('div', { class: 'row-text' },
+        el('div', { class: 'titel' }, t.unread ? el('span', { class: 'dot', title: 'ungelesen' }) : null, t.titel || '(ohne Titel)'),
+        el('div', { class: 'meta' }, [t.venue, terminText(t), t.preis].filter(Boolean).join(' · ')),
+      ),
+    ),
     el('div', { class: 'tags' }, tagFor(t), t.gemerkt ? el('span', { class: 'tag pink' }, 'Gemerkt') : null,
       t.bewertung ? el('span', { class: 'tag' }, `${t.bewertung} ${LABELS[t.bewertung]}`) : null),
   );
@@ -479,7 +490,7 @@ async function showDetail(id) {
     app.replaceChildren(
       el('button', { class: 'back', onclick: () => history.back() }, '← Zurück'),
       posterImg,
-      el('p', { class: 'kicker' }, t.kategorie_brief),
+      el('div', { class: 'row venue-head' }, venueMark(t, 'md'), el('p', { class: 'kicker' }, [t.kategorie_brief, t.venue].filter(Boolean).join(' · '))),
       el('h2', { class: 'title' }, t.titel || '(ohne Titel)'),
       facts,
       t.termin_abweichung ? el('p', { class: 'warn' }, `Hinweis: ${t.termin_abweichung}. Bitte prüfen.`) : null,

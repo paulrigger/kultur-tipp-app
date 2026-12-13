@@ -90,6 +90,16 @@ h2.title { font-size: var(--fs-title); margin-bottom: var(--sp-4); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c-orange); margin-right: var(--sp-2); vertical-align: middle; }
 .feed-item.lead-item .titel { font-size: clamp(30px, 8vw, 40px); }
 
+/* Venue marks: logo from the venue's own site, or initials on a neutral square */
+.row { display: flex; gap: var(--sp-3); align-items: center; }
+.row-text { min-width: 0; }
+.venue-logo, .venue-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--c-line); background: #fff; object-fit: contain; }
+.venue-logo.sm, .venue-mark.sm { width: 44px; height: 44px; }
+.venue-logo.md, .venue-mark.md { width: 56px; height: 56px; }
+.venue-mark { background: var(--c-ink); color: var(--c-bg); font-weight: 700; font-size: 14px; letter-spacing: 0.02em; }
+.venue-head { margin-bottom: var(--sp-2); }
+.venue-head .kicker { margin: 0; }
+
 /* Category index */
 .index { list-style: none; margin: 0; padding: 0; }
 .index li { border-top: 1px solid var(--c-ink); }

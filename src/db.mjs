@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS quelle_item (
 CREATE TABLE IF NOT EXISTS push_sub (endpoint TEXT PRIMARY KEY, keys_json TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS notified (tip_id TEXT, kind TEXT, sent_at TEXT, PRIMARY KEY (tip_id, kind));
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS venue_logo (
+  venue TEXT PRIMARY KEY, file TEXT, quelle_url TEXT, status TEXT, geprueft_am TEXT
+);
 CREATE TABLE IF NOT EXISTS geo (
   ort TEXT PRIMARY KEY, lat REAL, lon REAL, status TEXT, geprueft_am TEXT
 );
