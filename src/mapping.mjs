@@ -49,7 +49,7 @@ export function mapTippsRow(row, migratedAt) {
 
 // Inbox tab: A id | B lauf | C termin | D titel | E sparte | F venue | G ort | H preis | I link | J kategorie | K beschreibung | L warum | M bild_url | N vvk_bis | O importiert
 export function mapInboxRow(row) {
-  const c = row.map(clean).concat(Array(15).fill(null)).slice(0, 15);
+  const c = row.map(clean).concat(Array(17).fill(null)).slice(0, 17);
   const [idRaw, lauf, termin, titel, sparte, venue, ort, preis, link, kategorie, beschreibung, warum, bild_url, vvk_bis] = c;
   if (!titel) return null;
   return {
@@ -60,6 +60,9 @@ export function mapInboxRow(row) {
     // VVK-Ende als ISO-Datum (YYYY-MM-DD), damit die Erinnerung rechnen kann. Unlesbares wird leer.
     vvk_bis: vvk_bis ? (parseTermin(vvk_bis)?.slice(0, 10) ?? null) : null,
     importiert: c[14],
+    // P: direkter Spotify-Link (Interpret/Album), Q: direkter YouTube-Link. Leer = App zeigt eine Suche.
+    spotify_url: c[15] && /^https?:\/\//i.test(c[15]) ? c[15] : null,
+    youtube_url: c[16] && /^https?:\/\//i.test(c[16]) ? c[16] : null,
   };
 }
 
@@ -77,5 +80,5 @@ export function mapQuelleRow(row) {
   return { name, ort, prioritaet };
 }
 
-export const INBOX_HEADER = ['id', 'lauf', 'termin', 'titel', 'sparte', 'venue', 'ort', 'preis', 'link', 'kategorie', 'beschreibung', 'warum', 'bild_url', 'vvk_bis', 'importiert'];
+export const INBOX_HEADER = ['id', 'lauf', 'termin', 'titel', 'sparte', 'venue', 'ort', 'preis', 'link', 'kategorie', 'beschreibung', 'warum', 'bild_url', 'vvk_bis', 'importiert', 'spotify_url', 'youtube_url'];
 export const PROFIL_HEADER = ['Bereich', 'Eintrag', 'Quelle'];

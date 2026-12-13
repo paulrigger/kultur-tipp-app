@@ -52,6 +52,8 @@ const COLUMNS = {
     termin_ende: 'TEXT',
     termin_abweichung: 'TEXT',
     angereichert_am: 'TEXT',
+    spotify_url: 'TEXT',
+    youtube_url: 'TEXT',
   },
 };
 

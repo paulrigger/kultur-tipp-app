@@ -7,6 +7,9 @@ Der geplante Claude-Task (Sonntags-Recherche) muss angepasst werden, sonst passt
 - [ ] **Pro Tipp die Detailseite der Veranstaltung** als `link` liefern, nicht die Übersichtsseite.
 - [ ] **Pro Tipp das Veranstaltungsbild** als `bild_url` (Inbox, Spalte M) liefern. Kein Logo, kein Platzhalter.
 - [ ] Datum ISO oder deutsch (`Sa. 29.11.2026 20:00`), VVK-Ende als `vvk_bis` (Spalte N).
+- [ ] **Spotify-Link** (Inbox, Spalte P `spotify_url`): direkter Link zum Interpreten oder Album. Ohne Link zeigt die App eine Suche.
+- [ ] **YouTube-Link** (Inbox, Spalte Q `youtube_url`): direkter Link zu einem Video des Acts. Ohne Link zeigt die App eine Suche.
+- [ ] Spalten P und Q in der Überschrift der Inbox-Zeile 1 ergänzen (`spotify_url`, `youtube_url`), falls der Tab älter ist.
 
 ## Offen (App)
 - [ ] Logo einbauen: Logo-Datei von Paul (SVG oder 1024 px PNG) für Symbol, App-Icon und Kopfzeile.

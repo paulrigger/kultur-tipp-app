@@ -72,13 +72,13 @@ export async function migrateLegacy(db, cfg, now = new Date()) {
 
 // Upserts Inbox rows without "importiert" stamp. Existing ratings are kept. Returns the new tips.
 export async function importInbox(db, cfg, now = new Date()) {
-  const rows = await sheets.getRows(cfg.keyFile, cfg.sheetId, 'Inbox!A2:O');
+  const rows = await sheets.getRows(cfg.keyFile, cfg.sheetId, 'Inbox!A2:Q');
   const stamp = now.toISOString();
   const up = db.prepare(`INSERT INTO tip
     (id, lauf, termin_raw, termin_start, titel, sparte, venue, ort, preis, link, kategorie,
-     beschreibung, warum, bild_url, vvk_bis, unread)
+     beschreibung, warum, bild_url, vvk_bis, spotify_url, youtube_url, unread)
     VALUES (@id, @lauf, @termin_raw, @termin_start, @titel, @sparte, @venue, @ort, @preis, @link, @kategorie,
-     @beschreibung, @warum, @bild_url, @vvk_bis, 1)
+     @beschreibung, @warum, @bild_url, @vvk_bis, @spotify_url, @youtube_url, 1)
     ON CONFLICT(id) DO UPDATE SET
       lauf = excluded.lauf, termin_raw = excluded.termin_raw, termin_start = excluded.termin_start,
       titel = excluded.titel, sparte = excluded.sparte, venue = excluded.venue, ort = excluded.ort,
@@ -86,6 +86,8 @@ export async function importInbox(db, cfg, now = new Date()) {
       beschreibung = COALESCE(excluded.beschreibung, tip.beschreibung),
       warum = COALESCE(excluded.warum, tip.warum),
       bild_url = COALESCE(excluded.bild_url, tip.bild_url),
+      spotify_url = COALESCE(excluded.spotify_url, tip.spotify_url),
+      youtube_url = COALESCE(excluded.youtube_url, tip.youtube_url),
       vvk_bis = excluded.vvk_bis`);
   const exists = db.prepare('SELECT 1 FROM tip WHERE id = ?');
 
@@ -94,7 +96,8 @@ export async function importInbox(db, cfg, now = new Date()) {
     const m = mapInboxRow(rows[i]);
     if (!m || m.importiert) continue;
     const isNew = !exists.get(m.id);
-    up.run(m);
+    const { importiert, ...params } = m; // node:sqlite rejects parameters the statement does not use
+    up.run(params);
     await sheets.setCell(cfg.keyFile, cfg.sheetId, 'Inbox', `O${rowNo(i)}`, stamp);
     if (isNew) fresh.push({ id: m.id, titel: m.titel });
   }

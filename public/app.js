@@ -9,7 +9,43 @@ const progress = document.getElementById('progress');
 const AREAS = ['entdecken', 'kategorien', 'naehe', 'merkliste'];
 const AREA_TITLES = { entdecken: 'Entdecken', kategorien: 'Kategorien', naehe: 'In der Nähe', merkliste: 'Merkliste', archiv: 'Archiv', profil: 'Profil & Quellen' };
 const BEWERTUNGEN = ['👍', '👎', '🎟', '✓'];
-const LABELS = { '👍': 'Mag', '👎': 'Mag nicht', '🎟': 'Gebucht', '✓': 'War dort' };
+// Stored values stay the same (👍 👎 🎟 ✓); only the display changes: label + own icon, no emoji.
+const LABELS = { '👍': 'Gefällt', '👎': 'Kritisch', '🎟': 'War dort', '✓': 'Gesehen' };
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+// Icons in the brand colours (black, cobalt, orange). Drawn as SVG, no emoji, no images.
+function ratingIcon(key) {
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 48 48');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'rating-ico');
+  const shape = (tag, attrs) => {
+    const n = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    return n;
+  };
+  if (key === '👍') { // Gefällt: blue asterisk with an orange cross
+    svg.append(
+      shape('path', { d: 'M24 6 V42 M8 15 L40 33 M8 33 L40 15', stroke: '#244BFA', 'stroke-width': '5', 'stroke-linecap': 'butt' }),
+      shape('path', { d: 'M12 12 L36 36 M36 12 L12 36', stroke: '#FF542D', 'stroke-width': '4' }),
+      shape('circle', { cx: '24', cy: '24', r: '3.5', fill: '#111' }));
+  } else if (key === '👎') { // Kritisch: black block and an orange wedge
+    svg.append(
+      shape('path', { d: 'M8 8 H18 V40 H8 Z', fill: '#111' }),
+      shape('path', { d: 'M20 10 L42 10 L38 42 L20 42 Z', fill: '#FF542D' }),
+      shape('path', { d: 'M24 18 L40 26 L26 40 Z', fill: '#111' }));
+  } else if (key === '🎟') { // War dort: orange ticket with a perforation
+    svg.append(
+      shape('path', { d: 'M6 16 Q10 12 14 16 L16 12 H32 L34 16 Q38 12 42 16 V32 Q38 36 34 32 L32 36 H16 L14 32 Q10 36 6 32 Z', fill: '#FF542D' }),
+      shape('path', { d: 'M24 14 V34', stroke: '#111', 'stroke-width': '2.5', 'stroke-dasharray': '3 3' }));
+  } else if (key === '✓') { // Gesehen: black bar, cobalt circle with a slash
+    svg.append(
+      shape('path', { d: 'M4 30 L30 12 L36 18 L10 36 Z', fill: '#111' }),
+      shape('circle', { cx: '32', cy: '30', r: '12', fill: '#244BFA' }),
+      shape('path', { d: 'M24 38 L40 22', stroke: '#111', 'stroke-width': '4' }));
+  }
+  return svg;
+}
 const TAGCOLOR = { Ausstellungen: 'blue', Theater: 'orange', Konzerte: 'pink', Musik: 'yellow', Tanz: 'orange', Film: '', Literatur: 'blue', Performance: 'pink', Kunst: 'blue', Sonstiges: '' };
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -199,7 +235,7 @@ function feedItem(t, big = false) {
       ),
     ),
     el('div', { class: 'tags' }, tagFor(t), t.gemerkt ? el('span', { class: 'tag pink' }, 'Gemerkt') : null,
-      t.bewertung ? el('span', { class: 'tag' }, `${t.bewertung} ${LABELS[t.bewertung]}`) : null),
+      t.bewertung ? el('span', { class: 'tag' }, LABELS[t.bewertung]) : null),
   );
 }
 
@@ -451,7 +487,8 @@ async function showDetail(id) {
       : el('div', { class: `poster-img placeholder ${TAGCOLOR[t.kategorie_brief] || ''}`.trim(), 'aria-hidden': 'true' }, t.kategorie_brief || 'Kultur');
 
     const ratingBtns = BEWERTUNGEN.map((b) => {
-      const btn = el('button', { class: 'btn rating', 'aria-pressed': String(bewertung === b), 'aria-label': LABELS[b], title: LABELS[b] }, b);
+      const btn = el('button', { class: 'btn rating', 'aria-pressed': String(bewertung === b), 'aria-label': LABELS[b], title: LABELS[b] },
+        ratingIcon(b), el('span', { class: 'rating-label' }, LABELS[b]));
       btn.addEventListener('click', async () => {
         bewertung = bewertung === b ? null : b;
         ratingBtns.forEach((x, i) => x.setAttribute('aria-pressed', String(bewertung === BEWERTUNGEN[i])));
@@ -499,6 +536,10 @@ async function showDetail(id) {
       t.warum ? el('p', { class: 'muted' }, `Warum für dich: ${t.warum}`) : null,
       el('div', { class: 'actions' },
         t.link ? el('a', { class: 'btn solid', href: t.link, target: '_blank', rel: 'noopener' }, 'Tickets & Infos →') : null,
+        el('a', { class: 'btn', href: t.spotify_url || `https://open.spotify.com/search/${encodeURIComponent(t.titel || '')}`, target: '_blank', rel: 'noopener' },
+          t.spotify_url ? 'Spotify' : 'Spotify (Suche)'),
+        el('a', { class: 'btn', href: t.youtube_url || `https://www.youtube.com/results?search_query=${encodeURIComponent([t.titel, t.venue].filter(Boolean).join(' '))}`, target: '_blank', rel: 'noopener' },
+          t.youtube_url ? 'YouTube' : 'YouTube (Suche)'),
         merkBtn,
         t.termin_start ? el('a', { class: 'btn', href: `/api/tips/${encodeURIComponent(id)}/ics`, download: '' }, 'In Kalender') : null,
       ),
