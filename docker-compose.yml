@@ -1,0 +1,17 @@
+services:
+  kultur:
+    build: .
+    container_name: kultur-app
+    restart: unless-stopped
+    ports:
+      # Loopback only; Caddy on the host terminates TLS and proxies to this port.
+      - "127.0.0.1:8093:8093"
+    env_file: .env
+    environment:
+      DB_PATH: /data/kultur.db
+    volumes:
+      # SQLite lives on the system disk (not the Portable SSD that holds InfluxDB).
+      - /home/pi/kultur-data:/data
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
