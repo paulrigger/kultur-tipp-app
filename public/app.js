@@ -91,8 +91,26 @@ async function api(path, options = {}) {
 const terminText = (t) => t.termin_raw || (t.termin_start ? t.termin_start.replace('T', ' ') : '');
 const dayKey = (t) => (t.termin_start ? t.termin_start.slice(0, 10) : null);
 
+// Category tag: tapping it filters the feed by that category (the tag sits inside a list button, so stop the tap there).
 function tagFor(t) {
-  return el('span', { class: `tag ${TAGCOLOR[t.kategorie_brief] || ''}`.trim() }, t.kategorie_brief || 'Sonstiges');
+  const name = t.kategorie_brief || 'Sonstiges';
+  return el('span', {
+    class: `tag ${TAGCOLOR[name] || ''} tag-link`.trim(), role: 'button', tabindex: '0', title: `Nur ${name} anzeigen`,
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); state.filters.kategorie = name; location.hash = '#entdecken'; route(); },
+  }, name);
+}
+
+// Active filters shown at the top of the feed; each one has an × to remove it.
+function activeFilterBar() {
+  const f = state.filters;
+  const items = [];
+  if (f.kategorie) items.push({ label: f.kategorie, off: () => { f.kategorie = ''; location.hash = '#entdecken'; route(); } });
+  if (f.region) items.push({ label: f.region, off: () => { f.region = ''; renderMenuFilter(); route(); } });
+  if (f.unbewertet) items.push({ label: 'nur unbewertet', off: () => { f.unbewertet = false; renderMenuFilter(); route(); } });
+  if (!items.length) return null;
+  return el('div', { class: 'active-filters', role: 'group', 'aria-label': 'Aktive Filter' },
+    items.map((it) => el('button', { class: 'chip on', onclick: it.off, 'aria-label': `Filter ${it.label} entfernen` },
+      it.label, el('span', { class: 'x', 'aria-hidden': 'true' }, '×'))));
 }
 
 function setBadge(n) {
@@ -336,7 +354,7 @@ async function showFeed({ kategorie = '' }) {
     const body = tips.length
       ? [feedItem(tips[0], true), ...tips.slice(1).map((t) => feedItem(t))]
       : [el('p', { class: 'muted' }, 'Keine Tipps mit diesen Filtern.')];
-    app.replaceChildren(...head, activeFilterNote(), ...body,
+    app.replaceChildren(...head, activeFilterBar(), ...body,
       el('div', { class: 'section-head' }, el('h3', {}, 'Vorbei?'), el('button', { class: 'linkish', onclick: () => { location.hash = '#archiv'; } }, 'Archiv →')));
   } catch (e) {
     app.replaceChildren(el('p', { class: 'warn' }, e.message));
