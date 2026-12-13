@@ -1,0 +1,23 @@
+[Unit]
+Description=Kultur-App (Kulturtipps, PWA)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/dev/kultur
+# Node 22 user-lokal, wie bei anlagen-push
+ExecStart=/home/pi/.local/node/bin/node src/server.mjs
+# Secrets und PUBLIC_URL aus .env (gitignored, liegt nur auf dem Pi)
+EnvironmentFile=/home/pi/dev/kultur/.env
+Environment=PORT=8093
+Environment=DB_PATH=/home/pi/kultur-data/kultur.db
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/home/pi/kultur-data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
