@@ -1,6 +1,6 @@
 // Kultur service worker: offline app shell, push notifications, home screen badge.
 // Bump CACHE on every change to the app shell, otherwise installed apps keep the old version.
-const CACHE = 'kultur-v12';
+const CACHE = 'kultur-v13';
 const SHELL = [
   '/', '/index.html', '/app.js', '/app.css', '/manifest.webmanifest',
   '/fonts/space-grotesk-latin-400.woff2', '/fonts/space-grotesk-latin-700.woff2',
