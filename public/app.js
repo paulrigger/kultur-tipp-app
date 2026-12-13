@@ -860,6 +860,41 @@ function showStory(items) {
   show(0);
 }
 
+// ---- What's new (update overlay) ----------------------------------------------
+// version.json lists the new points for the current release. Shown once per version; the first
+// start only records the version, so a new install does not greet with an update.
+
+const VERSION_KEY = 'kultur.seenVersion';
+
+async function checkVersion() {
+  let info;
+  try {
+    const res = await fetch('/version.json', { cache: 'no-store', credentials: 'same-origin' });
+    if (!res.ok) return;
+    info = await res.json();
+  } catch { return; }
+  if (!info?.version) return;
+  let seen = null;
+  try { seen = localStorage.getItem(VERSION_KEY); } catch { return; }
+  if (seen === info.version) return;
+  if (seen === null) { try { localStorage.setItem(VERSION_KEY, info.version); } catch { /* ignore */ } return; }
+  showWhatsNew(info);
+}
+
+function showWhatsNew(info) {
+  if (document.getElementById('whatsnew')) return;
+  const close = () => {
+    try { localStorage.setItem(VERSION_KEY, info.version); } catch { /* ignore */ }
+    box.remove();
+  };
+  const box = el('div', { id: 'whatsnew', class: 'whatsnew', role: 'dialog', 'aria-modal': 'false', 'aria-label': 'Neu in dieser Version' },
+    el('p', { class: 'kicker' }, 'Neu in Kultur'),
+    el('ul', { class: 'whatsnew-list' }, (info.neu ?? []).map((p) => el('li', {}, p))),
+    el('button', { class: 'save whatsnew-ok', onclick: close }, 'Verstanden'),
+  );
+  document.body.append(box);
+}
+
 // ---- Start ------------------------------------------------------------------
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
@@ -867,3 +902,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 refreshMeta().then(openDailyHighlights);
 route();
+checkVersion();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+setInterval(checkVersion, 30 * 60 * 1000);
