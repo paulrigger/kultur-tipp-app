@@ -56,7 +56,9 @@ export function mapInboxRow(row) {
     id: idRaw ?? tipId(titel, termin),
     lauf, termin_raw: termin, termin_start: parseTermin(termin),
     titel, sparte, venue, ort, preis, link, kategorie,
-    beschreibung, warum, bild_url, vvk_bis,
+    beschreibung, warum, bild_url,
+    // VVK-Ende als ISO-Datum (YYYY-MM-DD), damit die Erinnerung rechnen kann. Unlesbares wird leer.
+    vvk_bis: vvk_bis ? (parseTermin(vvk_bis)?.slice(0, 10) ?? null) : null,
     importiert: c[14],
   };
 }
