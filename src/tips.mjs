@@ -50,8 +50,17 @@ export function todayVienna(now = new Date()) {
 }
 
 // Adds derived fields used by the UI. Pure.
-export function decorate(t, today) {
-  const past = !!(t.termin_start && t.termin_start.slice(0, 10) < today);
+// Past = the start time has already passed (Vienna time). A start without time (00:00) counts for the whole day.
+export function isPast(terminStart, today, now = new Date()) {
+  if (!terminStart) return false;
+  const time = terminStart.slice(11, 16);
+  if (!time || time === '00:00') return terminStart.slice(0, 10) < today;
+  const nowLocal = now.toLocaleString('sv-SE', { timeZone: 'Europe/Vienna' }).slice(0, 16).replace(' ', 'T');
+  return terminStart.slice(0, 16) < nowLocal;
+}
+
+export function decorate(t, today, now = new Date()) {
+  const past = isPast(t.termin_start, today, now);
   return {
     ...t,
     kategorie_brief: kategorieFor(t.sparte),
@@ -65,7 +74,7 @@ export function decorate(t, today) {
 
 export function getTip(db, id, now = new Date()) {
   const t = db.prepare('SELECT * FROM tip WHERE id = ?').get(id);
-  return t ? decorate(t, todayVienna(now)) : null;
+  return t ? decorate(t, todayVienna(now), now) : null;
 }
 
 // Views: "feed" (upcoming + undated), "archiv" (past), "merkliste" (saved).
@@ -74,7 +83,7 @@ export function listTips(db, opts = {}, now = new Date()) {
   const today = todayVienna(now);
   const rows = db.prepare('SELECT * FROM tip WHERE archived = 0 ORDER BY termin_start IS NULL, termin_start, titel').all();
   return rows
-    .map((t) => decorate(t, today))
+    .map((t) => decorate(t, today, now))
     .filter((t) => (opts.view === 'ausgeblendet' ? t.uninteressant : !t.uninteressant))
     .filter((t) => {
       if (opts.view === 'ausgeblendet') return true;

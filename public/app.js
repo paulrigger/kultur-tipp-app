@@ -88,7 +88,16 @@ async function api(path, options = {}) {
 }
 
 // Termin as shown on the poster: keeps the original text, adds nothing invented.
-const terminText = (t) => t.termin_raw || (t.termin_start ? t.termin_start.replace('T', ' ') : '');
+// "Fr 22.01.2027 20:30" from the parsed start; without a known time only the date. Raw text as fallback.
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+function terminText(t) {
+  if (!t.termin_start) return t.termin_raw || '';
+  const [d, tm = '00:00'] = t.termin_start.split('T');
+  const [y, mo, da] = d.split('-').map(Number);
+  const wd = WD[new Date(y, mo - 1, da).getDay()];
+  const ddmm = `${String(da).padStart(2, '0')}.${String(mo).padStart(2, '0')}.${y}`;
+  return tm === '00:00' ? `${wd} ${ddmm}` : `${wd} ${ddmm} ${tm}`;
+}
 // A price only if there is one: placeholders such as "s. Link", "unbekannt" or "k.A." are left out.
 const PREIS_PLATZHALTER = /^(unbekannt|s\.?\s*link|k\.?\s*a\.?|-+|—|n\.?\s*a\.?|null)$/i;
 function preisText(t) {
