@@ -7,7 +7,7 @@ const menuClose = document.getElementById('menu-close');
 const progress = document.getElementById('progress');
 
 const AREAS = ['entdecken', 'kategorien', 'naehe', 'merkliste'];
-const AREA_TITLES = { entdecken: 'Entdecken', kategorien: 'Kategorien', naehe: 'In der Nähe', merkliste: 'Merkliste', archiv: 'Archiv', profil: 'Einstellungen' };
+const AREA_TITLES = { entdecken: 'Entdecken', kategorien: 'Kategorien', naehe: 'In der Nähe', merkliste: 'Merkliste', archiv: 'Archiv', einstellungen: 'Einstellungen' };
 const BEWERTUNGEN = ['👍', '👎', '🎟', '✓'];
 // Stored values stay the same (👍 👎 🎟 ✓); only the display changes: label + own icon, no emoji.
 const LABELS = { '👍': 'Gefällt', '👎': 'Kritisch', '🎟': 'War dort', '✓': 'Gesehen' };
@@ -144,7 +144,7 @@ async function refreshMeta() {
 
 function currentArea() {
   const h = location.hash.replace(/^#/, '').split('/')[0];
-  if (AREAS.includes(h) || ['archiv', 'profil'].includes(h)) return h;
+  if (AREAS.includes(h) || ['archiv', 'einstellungen'].includes(h)) return h;
   if (h === 'kategorie' || h === 'tipp') return 'kategorien';
   return 'entdecken';
 }
@@ -221,7 +221,8 @@ function route() {
     case 'naehe': return showNaehe();
     case 'merkliste': return showMerkliste(rest[0] === 'kalender');
     case 'archiv': return showArchiv();
-    case 'profil': return showProfil();
+    case 'einstellungen': return rest[0] ? showEinstellungenBereich(rest[0]) : showEinstellungenUebersicht();
+    case 'profil': location.hash = '#einstellungen'; return;
     case 'highlights': showFeed({}); return openHighlights();
     default: return showFeed({});
   }
@@ -680,31 +681,171 @@ async function showDetail(id) {
   }
 }
 
-// ---- Profil & Quellen + Benachrichtigungen -----------------------------------
+// ---- Einstellungen: Ebene 1 Übersicht, Ebene 2 je ein Bereich mit Liste -------
 
-function profilRow(r = {}) {
-  return el('div', { class: 'edit-row' },
-    el('input', { type: 'text', placeholder: 'Bereich (z. B. Musik)', value: r.bereich || '', 'aria-label': 'Bereich', 'data-k': 'bereich' }),
-    el('input', { type: 'text', placeholder: 'Eintrag', value: r.eintrag || '', 'aria-label': 'Eintrag', 'data-k': 'eintrag' }),
-    el('input', { type: 'text', placeholder: 'Quelle (optional)', value: r.quelle || '', 'aria-label': 'Quelle', 'data-k': 'quelle' }),
-    el('button', { class: 'small-btn', onclick: (e) => e.currentTarget.parentElement.remove() }, 'Entfernen'),
+const SETTINGS_SECTIONS = {
+  profil: { title: 'Profil', intro: 'Was du magst. Daraus entstehen Empfehlungen und Highlights.' },
+  orte: { title: 'Orte', intro: 'Die Veranstaltungsorte, die der Job durchsucht. Hohe Priorität zuerst. Änderungen wirken beim nächsten Sync, höchstens 15 Minuten später.' },
+  kategorien: { title: 'Kategorien', intro: 'Die Kategorien im Feed. Eine Sparte landet in der ersten Kategorie, deren Schlüsselwort darin vorkommt. Sonst in „Sonstiges“.' },
+  benachrichtigungen: { title: 'Benachrichtigungen', intro: 'Hinweise auf neue Tipps und ablaufende Vorverkäufe. Auf dem iPhone nur aus der Home-Bildschirm-App.' },
+};
+
+function showEinstellungenUebersicht() {
+  app.replaceChildren(
+    el('p', { class: 'kicker' }, 'Einstellungen'),
+    el('h1', { class: 'display' }, 'Einstellungen'),
+    el('ul', { class: 'settings-list' }, Object.entries(SETTINGS_SECTIONS).map(([key, s]) =>
+      el('li', {}, el('button', { class: 'settings-row', onclick: () => { location.hash = `#einstellungen/${key}`; } },
+        el('span', { class: 'settings-title' }, s.title),
+        el('span', { class: 'settings-intro' }, s.intro),
+        el('span', { class: 'chev', 'aria-hidden': 'true' }, '→'))))),
   );
 }
 
-function quelleRow(r = {}) {
-  const sel = el('select', { 'aria-label': 'Priorität', 'data-k': 'prioritaet' },
-    ['hoch', 'mittel', 'niedrig'].map((p) => el('option', { value: p, selected: p === (r.prioritaet || 'mittel') ? true : null }, p)));
-  return el('div', { class: 'edit-row' },
-    el('input', { type: 'text', placeholder: 'Name (z. B. Spielboden)', value: r.name || '', 'aria-label': 'Name', 'data-k': 'name' }),
-    el('div', { class: 'row2' },
-      el('input', { type: 'text', placeholder: 'Ort / Typ', value: r.ort || '', 'aria-label': 'Ort', 'data-k': 'ort' }), sel),
-    el('button', { class: 'small-btn', onclick: (e) => e.currentTarget.parentElement.remove() }, 'Entfernen'),
-  );
+// Editor for one list. Each row shows its values with "Ändern" and "Entfernen".
+// "Ändern" and "+ Neu" open a form with labelled fields; "Übernehmen" keeps the change, "Abbrechen" drops it.
+// "Speichern" sends the whole list; the server replaces the list with it.
+function listEditor({ fields, rowTitle, rowMeta, load, save }) {
+  let items = [];
+  let editing = null; // index of the row being changed, 'new', or null
+  const status = el('p', { class: 'note', role: 'status' });
+  const list = el('ul', { class: 'edit-list' });
+  const dirty = () => { status.textContent = 'Nicht gespeichert.'; };
+
+  const formFor = (item, onDone) => {
+    const inputs = {};
+    const form = el('div', { class: 'edit-form' },
+      fields.map((f) => {
+        const input = f.type === 'select'
+          ? el('select', { 'aria-label': f.label }, f.options.map((o) =>
+              el('option', { value: o, selected: (item[f.key] ?? f.default) === o ? true : null }, o)))
+          : el('input', { type: 'text', value: [].concat(item[f.key] ?? '').join(', '), placeholder: f.placeholder ?? '', 'aria-label': f.label });
+        inputs[f.key] = input;
+        return el('label', { class: 'field' }, el('span', { class: 'field-label' }, f.label), input);
+      }),
+      el('p', { class: 'note', role: 'alert' }),
+      el('div', { class: 'actions' },
+        el('button', { class: 'save', onclick: (e) => {
+          const next = {};
+          for (const f of fields) next[f.key] = inputs[f.key].value.trim();
+          if (!next[fields[0].key]) { e.currentTarget.parentElement.previousElementSibling.textContent = `${fields[0].label} darf nicht leer sein.`; return; }
+          onDone(next);
+        } }, 'Übernehmen'),
+        el('button', { class: 'btn', onclick: () => onDone(null) }, 'Abbrechen')));
+    return form;
+  };
+
+  const render = () => {
+    const rows = items.map((item, i) => {
+      if (editing === i) {
+        return el('li', { class: 'edit-item editing' }, formFor(item, (next) => {
+          editing = null;
+          if (next) { items[i] = next; dirty(); }
+          render();
+        }));
+      }
+      const meta = rowMeta(item);
+      return el('li', { class: 'edit-item' },
+        el('div', { class: 'edit-text' }, el('div', { class: 'edit-main' }, rowTitle(item)), meta ? el('div', { class: 'meta' }, meta) : null),
+        el('div', { class: 'edit-buttons' },
+          el('button', { class: 'small-btn', onclick: () => { editing = i; render(); } }, 'Ändern'),
+          el('button', { class: 'small-btn', onclick: () => { items.splice(i, 1); editing = null; dirty(); render(); } }, 'Entfernen')));
+    });
+    if (editing === 'new') {
+      rows.unshift(el('li', { class: 'edit-item editing' }, formFor({}, (next) => {
+        editing = null;
+        if (next) { items.unshift(next); dirty(); }
+        render();
+      })));
+    }
+    list.replaceChildren(...rows);
+  };
+
+  const addBtn = el('button', { class: 'small-btn', onclick: () => { editing = 'new'; render(); } }, '+ Neu hinzufügen');
+  const saveBtn = el('button', { class: 'save', onclick: async () => {
+    status.textContent = 'Speichere …';
+    try {
+      await save(items);
+      status.textContent = 'Gespeichert.';
+    } catch (e) { status.textContent = e.message; }
+  } }, 'Speichern');
+
+  const root = el('div', {},
+    el('div', { class: 'edit-toolbar' }, addBtn),
+    list,
+    el('div', { class: 'actions' }, saveBtn, status));
+
+  const init = async () => {
+    try { items = await load(); render(); }
+    catch (e) { status.textContent = e.message; }
+  };
+  return { root, init };
 }
 
-function collect(container) {
-  return [...container.children].map((row) => Object.fromEntries(
-    [...row.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.value.trim()])));
+async function showEinstellungenBereich(key) {
+  const s = SETTINGS_SECTIONS[key];
+  if (!s) return showEinstellungenUebersicht();
+  const head = [
+    el('button', { class: 'back', onclick: () => { location.hash = '#einstellungen'; } }, '← Einstellungen'),
+    el('p', { class: 'kicker' }, 'Einstellungen'),
+    el('h1', { class: 'display' }, s.title),
+    el('p', { class: 'lead' }, s.intro),
+  ];
+
+  if (key === 'benachrichtigungen') {
+    const pushStatus = el('p', { class: 'note', role: 'status' });
+    app.replaceChildren(...head,
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn solid', onclick: () => enablePush(pushStatus) }, 'Benachrichtigungen aktivieren'),
+        el('button', { class: 'btn', onclick: async () => {
+          try { const r = await api('/api/admin/test-push', { method: 'POST' }); pushStatus.textContent = `Test gesendet an ${r.sent} Gerät(e).`; }
+          catch (e) { pushStatus.textContent = e.message; }
+        } }, 'Testnachricht')),
+      pushStatus);
+    return;
+  }
+
+  const configs = {
+    profil: {
+      fields: [
+        { key: 'bereich', label: 'Bereich', placeholder: 'z. B. Musik' },
+        { key: 'eintrag', label: 'Eintrag', placeholder: 'z. B. Jazz, Cantautori' },
+        { key: 'quelle', label: 'Quelle (optional)', placeholder: 'z. B. Paul' },
+      ],
+      rowTitle: (r) => r.bereich || '(ohne Bereich)',
+      rowMeta: (r) => [r.eintrag, r.quelle].filter(Boolean).join(' · ') || null,
+      load: async () => (await api('/api/profil')).profil,
+      save: (items) => api('/api/profil', { method: 'PUT', body: JSON.stringify({ profil: items }) }),
+    },
+    orte: {
+      fields: [
+        { key: 'name', label: 'Name', placeholder: 'z. B. Spielboden' },
+        { key: 'ort', label: 'Ort', placeholder: 'z. B. Dornbirn' },
+        { key: 'prioritaet', label: 'Priorität', type: 'select', options: ['hoch', 'mittel', 'niedrig'], default: 'mittel' },
+      ],
+      rowTitle: (r) => r.name || '(ohne Name)',
+      rowMeta: (r) => [r.ort, r.prioritaet && `Priorität ${r.prioritaet}`].filter(Boolean).join(' · ') || null,
+      load: async () => (await api('/api/profil')).quellen,
+      save: (items) => api('/api/profil', { method: 'PUT', body: JSON.stringify({ quellen: items }) }),
+    },
+    kategorien: {
+      fields: [
+        { key: 'name', label: 'Kategorie', placeholder: 'z. B. Kabarett' },
+        { key: 'woerter', label: 'Schlüsselwörter, durch Komma getrennt', placeholder: 'z. B. kabarett, comedy' },
+      ],
+      rowTitle: (r) => r.name || '(ohne Name)',
+      rowMeta: (r) => ([].concat(r.woerter ?? []).join(', ') || null),
+      load: () => api('/api/kategorien'),
+      save: async (items) => {
+        await api('/api/kategorien', { method: 'PUT', body: JSON.stringify({ kategorien: items }) });
+        state.meta = null; // category names changed: the filter lists reload
+      },
+    },
+  };
+
+  const editor = listEditor(configs[key]);
+  app.replaceChildren(...head, editor.root);
+  editor.init();
 }
 
 async function enablePush(status) {
@@ -730,72 +871,6 @@ function urlB64ToUint8(b64) {
   const pad = '='.repeat((4 - (b64.length % 4)) % 4);
   const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
   return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
-}
-
-function kategorieRow(k = {}) {
-  return el('div', { class: 'edit-row' },
-    el('input', { type: 'text', placeholder: 'Kategorie (z. B. Kabarett)', value: k.name || '', 'aria-label': 'Kategorie', 'data-k': 'name' }),
-    el('input', { type: 'text', placeholder: 'Schlüsselwörter, kommagetrennt (z. B. kabarett, comedy)', value: (k.woerter || []).join(', '), 'aria-label': 'Schlüsselwörter', 'data-k': 'woerter' }),
-    el('button', { class: 'small-btn', onclick: (e) => e.currentTarget.parentElement.remove() }, 'Entfernen'),
-  );
-}
-
-async function showProfil() {
-  app.replaceChildren(el('p', { class: 'muted' }, 'Lade …'));
-  try {
-    const { profil, quellen } = await api('/api/profil');
-    const kats = await api('/api/kategorien');
-    const pList = el('div', {}, profil.map(profilRow));
-    const qList = el('div', {}, quellen.map(quelleRow));
-    const kList = el('div', {}, kats.map(kategorieRow));
-    const status = el('span', { class: 'status', role: 'status' });
-    const pushStatus = el('p', { class: 'note' });
-
-    const save = async () => {
-      status.textContent = 'Speichere …';
-      try {
-        await api('/api/profil', {
-          method: 'PUT',
-          body: JSON.stringify({ profil: collect(pList).map((r) => ({ bereich: r.bereich, eintrag: r.eintrag, quelle: r.quelle })), quellen: collect(qList) }),
-        });
-        await api('/api/kategorien', {
-          method: 'PUT',
-          body: JSON.stringify({ kategorien: collect(kList).map((r) => ({ name: r.name, woerter: r.woerter })) }),
-        });
-        state.meta = null; // category names changed: reload the filter lists
-        status.textContent = 'Gespeichert. Das Sheet wird beim nächsten Sync (max. 15 Min.) angeglichen.';
-      } catch (e) { status.textContent = e.message; }
-    };
-
-    app.replaceChildren(
-      el('p', { class: 'kicker' }, 'Einstellungen'),
-      el('h1', { class: 'display' }, 'Einstellungen'),
-      el('p', { class: 'lead' }, 'Was du magst, bestimmt die Empfehlungen. Orte mit hoher Priorität werden zuerst durchsucht.'),
-      el('div', { class: 'section-head' }, el('h3', {}, 'Profil')),
-      pList,
-      el('button', { class: 'small-btn', onclick: () => pList.append(profilRow()) }, '+ Eintrag'),
-      el('div', { class: 'section-head' }, el('h3', {}, 'Orte')),
-      el('p', { class: 'note' }, 'Hier stehen die Veranstaltungsorte, die der Job durchsucht. Hinzufügen oder entfernen wirkt sich beim nächsten Sync aus.'),
-      qList,
-      el('button', { class: 'small-btn', onclick: () => qList.append(quelleRow()) }, '+ Ort'),
-      el('div', { class: 'section-head' }, el('h3', {}, 'Kategorien')),
-      el('p', { class: 'note' }, 'Die Kategorien, die in Entdecken, Kategorien und Highlights erscheinen. Jede Sparte, die ein Schlüsselwort enthält, landet in der ersten passenden Kategorie. Sonst in der letzten.'),
-      kList,
-      el('button', { class: 'small-btn', onclick: () => kList.append(kategorieRow()) }, '+ Kategorie'),
-      el('div', { class: 'actions' }, el('button', { class: 'save', onclick: save }, 'Speichern'), status),
-      el('div', { class: 'section-head' }, el('h3', {}, 'Benachrichtigungen')),
-      el('p', { class: 'note' }, 'Ein Hinweis, wenn neue Tipps da sind und wenn ein Vorverkauf bald endet. Auf dem iPhone nur aus der Home-Bildschirm-App.'),
-      el('div', { class: 'actions' },
-        el('button', { class: 'btn solid', onclick: () => enablePush(pushStatus) }, 'Benachrichtigungen aktivieren'),
-        el('button', { class: 'btn', onclick: async () => {
-          try { const r = await api('/api/admin/test-push', { method: 'POST' }); pushStatus.textContent = `Test gesendet an ${r.sent} Gerät(e).`; }
-          catch (e) { pushStatus.textContent = e.message; }
-        } }, 'Testnachricht')),
-      pushStatus,
-    );
-  } catch (e) {
-    app.replaceChildren(el('p', { class: 'warn' }, e.message));
-  }
 }
 
 // ---- Highlights (full-screen stories) -----------------------------------------
