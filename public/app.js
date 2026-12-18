@@ -375,13 +375,42 @@ async function showFeed({ kategorie = '' }) {
       : [el('h1', { class: 'display' }, 'Was jetzt?'), el('p', { class: 'lead' }, 'Ausstellungen, Theater, Konzerte und mehr – in Vorarlberg, Schweiz und Bodensee.'), el('p', { class: 'note' }, 'Wischen: nach links weg, nach rechts merken.')];
     if (kategorie) state.filters.kategorie = kategorie;
     const body = tips.length
-      ? [feedItem(tips[0], true), ...tips.slice(1).map((t) => feedItem(t))]
+      ? feedWithMonths(tips)
       : [el('p', { class: 'muted' }, 'Keine Tipps mit diesen Filtern.')];
     app.replaceChildren(...head, activeFilterBar(), ...body,
       el('div', { class: 'section-head' }, el('h3', {}, 'Vorbei?'), el('button', { class: 'linkish', onclick: () => { location.hash = '#archiv'; } }, 'Archiv →')));
   } catch (e) {
     app.replaceChildren(el('p', { class: 'warn' }, e.message));
   }
+}
+
+// Feed with month markers ("Jänner 2027") between the entries, and a "Vorausplanen" block from August 2027 on.
+const AT_MONTHS = ['Jänner', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const VORAUS_VON = '2027-08';
+
+function monthSep(key) {
+  const label = key === 'ohne' ? 'Ohne Termin' : (() => { const [y, m] = key.split('-').map(Number); return `${AT_MONTHS[m - 1]} ${y}`; })();
+  return el('div', { class: 'month-sep' }, label);
+}
+
+function feedWithMonths(tips) {
+  const out = [];
+  let last = null;
+  let voraus = false;
+  let vorausCount = 0;
+  tips.forEach((t, i) => {
+    const key = t.termin_start ? t.termin_start.slice(0, 7) : 'ohne';
+    if (key !== 'ohne' && key >= VORAUS_VON && !voraus) {
+      voraus = true;
+      out.push(el('div', { class: 'voraus-head' }, el('p', { class: 'kicker' }, 'Weit im Voraus'), el('h2', { class: 'title' }, 'Vorausplanen')));
+      last = null;
+    }
+    if (key !== last) { out.push(monthSep(key)); last = key; }
+    const big = voraus ? vorausCount < 2 : i === 0;
+    if (voraus) vorausCount++;
+    out.push(feedItem(t, big));
+  });
+  return out;
 }
 
 async function showArchiv() {
