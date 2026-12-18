@@ -388,7 +388,7 @@ async function showFeed({ kategorie = '' }) {
     const body = tips.length
       ? feedWithMonths(tips)
       : [el('p', { class: 'muted' }, 'Keine Tipps mit diesen Filtern.')];
-    app.replaceChildren(...head, activeFilterBar(), ...body,
+    app.replaceChildren(...head, ...[activeFilterBar()].filter(Boolean), ...body,
       el('div', { class: 'section-head' }, el('h3', {}, 'Vorbei?'), el('button', { class: 'linkish', onclick: () => { location.hash = '#archiv'; } }, 'Archiv →')));
   } catch (e) {
     app.replaceChildren(el('p', { class: 'warn' }, e.message));
