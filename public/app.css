@@ -156,8 +156,8 @@ h2.title { font-size: var(--fs-title); margin-bottom: var(--sp-4); }
 .whatsnew-ok { width: 100%; margin-top: 0; }
 
 /* Fixed buttons under each entry: Merken (blue) and Verwerfen (outline), for desktop and touch */
-.item-actions { display: flex; gap: var(--sp-2); padding: 0 0 var(--sp-4); }
-.act { min-height: var(--touch); padding: 0 var(--sp-4); border: 1.5px solid var(--c-ink); background: none; color: var(--c-ink); font: inherit; font-weight: 700; font-size: 15px; }
+.item-actions { display: flex; flex-direction: column; flex: none; gap: 6px; padding: var(--sp-4) 0 0; }
+.act { min-height: 40px; min-width: 88px; padding: 0 10px; border: 1.5px solid var(--c-ink); background: none; color: var(--c-ink); font: inherit; font-weight: 700; font-size: 14px; }
 .act.merken { background: var(--c-blue); border-color: var(--c-blue); color: #fff; }
 
 /* Swipe signs: revealed under the card while dragging. Links merken, rechts verwerfen; armed at the threshold */
@@ -169,7 +169,8 @@ h2.title { font-size: var(--fs-title); margin-bottom: var(--sp-4); }
 .sh-mark { width: 14px; height: 20px; background: currentColor; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%); flex: none; }
 
 /* List entry thumbnails: small picture on the right, venue logo tiny in its corner */
-.feed-wrap { position: relative; }
+.feed-wrap { position: relative; display: flex; align-items: flex-start; gap: var(--sp-3); }
+.feed-wrap > .feed-item { flex: 1; min-width: 0; }
 .feed-item { transition: transform var(--dur-fast) var(--ease-out); touch-action: pan-y; }
 .feed-item .row { align-items: flex-start; }
 /* Large entry (about every fourth tip with a picture): full-width image, then the text */
