@@ -279,7 +279,7 @@ function feedItem(t, big = false) {
     el('div', { class: 'tags' }, venueTiny(t), tagFor(t), t.gemerkt ? el('span', { class: 'tag pink' }, 'Gemerkt') : null,
       t.bewertung ? el('span', { class: 'tag' }, LABELS[t.bewertung]) : null),
   );
-  const wrap = el('div', { class: 'feed-wrap' }, swipeHints(), btn);
+  const wrap = feedWrap(btn, t, swipeHints());
   swipeToHide(btn, t, wrap);
   return wrap;
 }
@@ -293,8 +293,36 @@ function feedItemLarge(t) {
     el('div', { class: 'tags' }, venueTiny(t), tagFor(t), t.gemerkt ? el('span', { class: 'tag pink' }, 'Gemerkt') : null,
       t.bewertung ? el('span', { class: 'tag' }, LABELS[t.bewertung]) : null),
   );
-  const wrap = el('div', { class: 'feed-wrap' }, swipeHints(), btn);
+  const wrap = feedWrap(btn, t, swipeHints());
   swipeToHide(btn, t, wrap);
+  return wrap;
+}
+
+// Fixed buttons under each entry (for desktop, where there is no swipe): "Merken" and "Verwerfen".
+async function decide(t, wrap, kind) {
+  const id = encodeURIComponent(t.id);
+  try {
+    if (kind === 'merken') {
+      await api(`/api/tips/${id}/merken`, { method: 'POST', body: JSON.stringify({ gemerkt: true }) });
+      wrap.remove();
+      showUndo(t, { text: 'Gemerkt', undo: () => api(`/api/tips/${id}/merken`, { method: 'POST', body: JSON.stringify({ gemerkt: false }) }) });
+    } else {
+      await api(`/api/tips/${id}/uninteressant`, { method: 'POST', body: JSON.stringify({ an: true }) });
+      wrap.remove();
+      showUndo(t);
+    }
+  } catch (e) {
+    showUndo({ titel: e.message }, { text: 'Fehler', undo: async () => {} });
+  }
+}
+
+function feedWrap(btn, t, hints) {
+  const wrap = el('div', { class: 'feed-wrap' },
+    hints,
+    btn,
+    el('div', { class: 'item-actions' },
+      el('button', { class: 'act merken', onclick: (e) => { e.stopPropagation(); decide(t, wrap, 'merken'); } }, 'Merken'),
+      el('button', { class: 'act verwerfen', onclick: (e) => { e.stopPropagation(); decide(t, wrap, 'verwerfen'); } }, 'Verwerfen')));
   return wrap;
 }
 
