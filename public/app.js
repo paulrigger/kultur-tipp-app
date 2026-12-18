@@ -265,9 +265,8 @@ function hashId(s) {
 
 function feedItem(t, big = false) {
   if (t.bild_url_local && (big || hashId(t.id) % 4 === 0)) return feedItemLarge(t);
-  const thumb = t.bild_url_local
-    ? el('div', { class: 'thumb' }, el('img', { class: 'thumb-img', src: t.bild_url_local, alt: '', loading: 'lazy' }))
-    : null;
+  const thumb = el('div', { class: 'thumb' },
+    t.bild_url_local ? el('img', { class: 'thumb-img', src: t.bild_url_local, alt: '', loading: 'lazy' }) : phShapes(t));
   const btn = el('button', { class: `feed-item${big ? ' lead-item' : ''}`, onclick: () => { location.hash = `#tipp/${encodeURIComponent(t.id)}`; } },
     el('div', { class: 'row' },
       el('div', { class: 'row-text' },
@@ -296,6 +295,13 @@ function feedItemLarge(t) {
   const wrap = feedWrap(btn, t, swipeHints());
   swipeToHide(btn, t, wrap);
   return wrap;
+}
+
+// Geometric colour field for entries without a picture: colour from the category, shape from the tip.
+const CATCOL = { Ausstellungen: '#244BFA', Theater: '#FF542D', Konzerte: '#F47DAA', Musik: '#F4D342', Tanz: '#FF542D', Film: '#111111', Literatur: '#244BFA', Performance: '#F47DAA', Kunst: '#F4D342', Party: '#F47DAA', Kinder: '#F4D342', Sonstiges: '#111111' };
+function phShapes(t) {
+  return el('div', { class: 'ph', style: `background:${CATCOL[t.kategorie_brief] || '#111111'}`, 'aria-hidden': 'true' },
+    el('span', { class: `ph-shape s${hashId(t.id) % 4}` }));
 }
 
 // Fixed buttons under each entry (for desktop, where there is no swipe): "Merken" and "Verwerfen".
@@ -411,7 +417,10 @@ async function showFeed({ kategorie = '' }) {
     const head = kategorie
       ? [el('p', { class: 'kicker' }, 'Kategorie'), el('h1', { class: 'display' }, kategorie),
          el('button', { class: 'linkish', onclick: () => { state.filters.kategorie = ''; location.hash = '#kategorien'; } }, '← Alle Kategorien')]
-      : [el('h1', { class: 'display' }, 'Was jetzt?'), el('p', { class: 'lead' }, 'Ausstellungen, Theater, Konzerte und mehr – in Vorarlberg, Schweiz und Bodensee.'), el('p', { class: 'note' }, 'Wischen: nach links weg, nach rechts merken.')];
+      : [el('div', { class: 'hero' }, el('span', { class: 'hero-circle', 'aria-hidden': 'true' }), el('span', { class: 'hero-band', 'aria-hidden': 'true' }),
+          el('h1', { class: 'display' }, 'Was jetzt?'),
+          el('p', { class: 'lead' }, 'Ausstellungen, Theater, Konzerte und mehr – in Vorarlberg, Schweiz und Bodensee.')),
+         el('p', { class: 'note' }, 'Wischen: nach links weg, nach rechts merken.')];
     if (kategorie) state.filters.kategorie = kategorie;
     const body = tips.length
       ? feedWithMonths(tips)
@@ -486,7 +495,8 @@ async function showKategorien() {
       el('h1', { class: 'display' }, 'Kategorien'),
       el('ul', { class: 'index' }, (state.meta?.kategorien ?? []).map((k) =>
         el('li', {}, el('button', { onclick: () => { location.hash = `#kategorie/${encodeURIComponent(k)}`; } },
-          k, el('span', { class: 'count' }, `${counts[k] ?? 0}`))))),
+          el('span', {}, el('span', { class: 'idx-shape', style: `background:${CATCOL[k] || '#111111'}`, 'aria-hidden': 'true' }), k),
+          el('span', { class: 'count' }, `${counts[k] ?? 0}`))))),
     );
   } catch (e) {
     app.replaceChildren(el('p', { class: 'warn' }, e.message));

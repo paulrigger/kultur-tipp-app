@@ -180,6 +180,23 @@ h2.title { font-size: var(--fs-title); margin-bottom: var(--sp-4); }
 .big-img .venue-mini { right: 10px; bottom: 10px; width: 26px; height: 26px; }
 .thumb { position: relative; flex: none; width: 72px; height: 72px; background: var(--c-line); overflow: hidden; }
 .thumb-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Geometric colour fields (no picture): one shape per tip, cut by the edge of the field */
+.ph { position: relative; overflow: hidden; width: 100%; height: 100%; }
+.ph .ph-shape { position: absolute; display: block; }
+.ph .s0 { width: 95%; height: 95%; right: -28%; top: -28%; border-radius: 50%; background: #111111; }
+.ph .s1 { width: 100%; height: 52%; left: 0; bottom: 0; border-radius: 0 0 999px 999px; background: #F4F0E8; }
+.ph .s2 { inset: 0; background: #111111; clip-path: polygon(0 62%, 100% 0, 100% 34%, 0 100%); }
+.ph .s3 { width: 62%; height: 62%; left: -14%; bottom: -14%; border-radius: 0 100% 0 0; background: #F4F0E8; }
+
+/* Start screen: big headline with a cobalt circle and an orange band behind it */
+.hero { position: relative; isolation: isolate; margin-bottom: var(--sp-4); }
+.hero-circle { position: absolute; right: -44px; top: -40px; width: 200px; height: 200px; border-radius: 50%; background: var(--c-blue); z-index: -1; }
+.hero-band { position: absolute; left: -22px; top: 118px; width: 82%; height: 34px; background: var(--c-orange); transform: rotate(-7deg); z-index: -1; }
+.hero .display { position: relative; }
+.idx-shape { display: inline-block; width: 18px; height: 18px; border-radius: 50%; margin-right: 12px; vertical-align: middle; }
+
+/* List entry thumbnails: small picture on the right, venue logo tiny in its corner */
 .tag-link { cursor: pointer; min-height: 28px; display: inline-flex; align-items: center; }
 .active-filters { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-4); }
 .active-filters .chip.on { display: inline-flex; align-items: center; gap: 8px; min-height: var(--touch); }
