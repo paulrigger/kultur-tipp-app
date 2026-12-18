@@ -679,6 +679,7 @@ async function showDetail(id) {
       terminText(t) ? [el('dt', {}, 'Termin'), el('dd', {}, terminText(t))] : null,
       t.venue || t.ort ? [el('dt', {}, 'Ort'), el('dd', {}, [t.venue, t.ort].filter(Boolean).join(', '))] : null,
       preisText(t) ? [el('dt', {}, 'Preis'), el('dd', {}, preisText(t))] : null,
+      t.vvk_start ? [el('dt', {}, 'Vorverkauf'), el('dd', {}, `ab ${t.vvk_start.slice(8, 10)}.${t.vvk_start.slice(5, 7)}.${t.vvk_start.slice(0, 4)}`)] : null,
       [el('dt', {}, 'Region'), el('dd', {}, t.region)],
     );
 

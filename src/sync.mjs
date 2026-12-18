@@ -72,13 +72,13 @@ export async function migrateLegacy(db, cfg, now = new Date()) {
 
 // Upserts Inbox rows without "importiert" stamp. Existing ratings are kept. Returns the new tips.
 export async function importInbox(db, cfg, now = new Date()) {
-  const rows = await sheets.getRows(cfg.keyFile, cfg.sheetId, 'Inbox!A2:R');
+  const rows = await sheets.getRows(cfg.keyFile, cfg.sheetId, 'Inbox!A2:S');
   const stamp = now.toISOString();
   const up = db.prepare(`INSERT INTO tip
     (id, lauf, termin_raw, termin_start, titel, sparte, venue, ort, preis, link, kategorie,
-     beschreibung, warum, bild_url, vvk_bis, spotify_url, youtube_url, ticket_url, unread)
+     beschreibung, warum, bild_url, vvk_bis, spotify_url, youtube_url, ticket_url, vvk_start, unread)
     VALUES (@id, @lauf, @termin_raw, @termin_start, @titel, @sparte, @venue, @ort, @preis, @link, @kategorie,
-     @beschreibung, @warum, @bild_url, @vvk_bis, @spotify_url, @youtube_url, @ticket_url, 1)
+     @beschreibung, @warum, @bild_url, @vvk_bis, @spotify_url, @youtube_url, @ticket_url, @vvk_start, 1)
     ON CONFLICT(id) DO UPDATE SET
       lauf = excluded.lauf, termin_raw = excluded.termin_raw, termin_start = excluded.termin_start,
       titel = excluded.titel, sparte = excluded.sparte, venue = excluded.venue, ort = excluded.ort,
@@ -89,6 +89,7 @@ export async function importInbox(db, cfg, now = new Date()) {
       spotify_url = COALESCE(excluded.spotify_url, tip.spotify_url),
       youtube_url = COALESCE(excluded.youtube_url, tip.youtube_url),
       ticket_url = COALESCE(excluded.ticket_url, tip.ticket_url),
+      vvk_start = COALESCE(excluded.vvk_start, tip.vvk_start),
       vvk_bis = excluded.vvk_bis`);
   const exists = db.prepare('SELECT 1 FROM tip WHERE id = ?');
 

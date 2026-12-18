@@ -57,3 +57,9 @@ test('mapProfilRow und mapQuelleRow: Spalten, leere Zeilen', () => {
   assert.deepEqual(mapQuelleRow(['Spielboden', 'Dornbirn', 'hoch']), { name: 'Spielboden', ort: 'Dornbirn', prioritaet: 'hoch' });
   assert.equal(mapQuelleRow([]), null);
 });
+
+test('mapInboxRow: vvk_start (Spalte S) wird als Datum übernommen', () => {
+  const row = ['', 'l', 'Mi 04.11.2027 20:00', 'Konzert', 'Konzert', 'V', 'Dornbirn', '20 €', 'https://x.at/e', 'Vorausplanen', '', '', '', '', '', '', '', '', '15.03.2027'];
+  assert.equal(mapInboxRow(row).vvk_start, '2027-03-15');
+  assert.equal(mapInboxRow(row.slice(0, 18).concat([''])).vvk_start, null);
+});

@@ -48,7 +48,7 @@ export function mapTippsRow(row, migratedAt) {
 
 // Inbox tab: A id | B lauf | C termin | D titel | E sparte | F venue | G ort | H preis | I link | J kategorie | K beschreibung | L warum | M bild_url | N vvk_bis | O importiert
 export function mapInboxRow(row) {
-  const c = row.map(clean).concat(Array(18).fill(null)).slice(0, 18);
+  const c = row.map(clean).concat(Array(19).fill(null)).slice(0, 19);
   const [idRaw, lauf, termin, titel, sparte, venue, ort, preis, link, kategorie, beschreibung, warum, bild_url, vvk_bis] = c;
   if (!titel) return null;
   return {
@@ -64,6 +64,8 @@ export function mapInboxRow(row) {
     youtube_url: c[16] && /^https?:\/\//i.test(c[16]) ? c[16] : null,
     // R: direkter Ticket-Link (Vorverkauf/Kasse). Leer = kein eigener Ticket-Link.
     ticket_url: c[17] && /^https?:\/\//i.test(c[17]) ? c[17] : null,
+    // S: Beginn des Vorverkaufs als Datum (yyyy-mm-dd), wenn der Veranstalter ihn schon veröffentlicht hat.
+    vvk_start: c[18] ? (parseTermin(c[18])?.slice(0, 10) ?? null) : null,
   };
 }
 
@@ -81,5 +83,5 @@ export function mapQuelleRow(row) {
   return { name, ort, prioritaet };
 }
 
-export const INBOX_HEADER = ['id', 'lauf', 'termin', 'titel', 'sparte', 'venue', 'ort', 'preis', 'link', 'kategorie', 'beschreibung', 'warum', 'bild_url', 'vvk_bis', 'importiert', 'spotify_url', 'youtube_url', 'ticket_url'];
+export const INBOX_HEADER = ['id', 'lauf', 'termin', 'titel', 'sparte', 'venue', 'ort', 'preis', 'link', 'kategorie', 'beschreibung', 'warum', 'bild_url', 'vvk_bis', 'importiert', 'spotify_url', 'youtube_url', 'ticket_url', 'vvk_start'];
 export const PROFIL_HEADER = ['Bereich', 'Eintrag', 'Quelle'];

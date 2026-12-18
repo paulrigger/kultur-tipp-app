@@ -55,6 +55,7 @@ const COLUMNS = {
     spotify_url: 'TEXT',
     youtube_url: 'TEXT',
     ticket_url: 'TEXT',
+    vvk_start: 'TEXT',
     uninteressant: 'INTEGER DEFAULT 0',
     uninteressant_am: 'TEXT',
   },
