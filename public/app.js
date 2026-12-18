@@ -186,19 +186,7 @@ menu.querySelectorAll('[data-area]').forEach((b) => {
   });
 });
 
-// Horizontal swipe between the four areas: a bonus, tapping always works.
-let touchX = null;
-app.addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
-app.addEventListener('touchend', (e) => {
-  if (touchX === null) return;
-  const dx = e.changedTouches[0].clientX - touchX;
-  touchX = null;
-  if (Math.abs(dx) < 70) return;
-  const i = AREAS.indexOf(currentArea());
-  if (i < 0) return;
-  const next = dx < 0 ? AREAS[i + 1] : AREAS[i - 1];
-  if (next) location.hash = `#${next}`;
-}, { passive: true });
+// No swipe between areas: a swipe belongs to the entry under the finger (merken / verwerfen). Areas are chosen in the menu.
 
 // ---- Routing --------------------------------------------------------------
 
@@ -291,7 +279,7 @@ function feedItem(t, big = false) {
     el('div', { class: 'tags' }, venueTiny(t), tagFor(t), t.gemerkt ? el('span', { class: 'tag pink' }, 'Gemerkt') : null,
       t.bewertung ? el('span', { class: 'tag' }, LABELS[t.bewertung]) : null),
   );
-  const wrap = el('div', { class: 'feed-wrap' }, btn);
+  const wrap = el('div', { class: 'feed-wrap' }, swipeHints(), btn);
   swipeToHide(btn, t, wrap);
   return wrap;
 }
@@ -305,23 +293,45 @@ function feedItemLarge(t) {
     el('div', { class: 'tags' }, venueTiny(t), tagFor(t), t.gemerkt ? el('span', { class: 'tag pink' }, 'Gemerkt') : null,
       t.bewertung ? el('span', { class: 'tag' }, LABELS[t.bewertung]) : null),
   );
-  const wrap = el('div', { class: 'feed-wrap' }, btn);
+  const wrap = el('div', { class: 'feed-wrap' }, swipeHints(), btn);
   swipeToHide(btn, t, wrap);
   return wrap;
 }
 
+// The two signs revealed under the card while it is dragged: links "Merken", rechts "Verwerfen".
+function swipeHints() {
+  return [
+    el('div', { class: 'swipe-hint merken', 'aria-hidden': 'true' }, el('span', { class: 'sh-mark' }), el('span', {}, 'Merken')),
+    el('div', { class: 'swipe-hint verwerfen', 'aria-hidden': 'true' }, el('span', {}, 'Verwerfen'), el('span', { class: 'sh-x' }, '×')),
+  ];
+}
+
 function swipeToHide(btn, t, wrap) {
   let x0 = null, dx = 0, moved = false;
+  const hMerken = wrap.querySelector('.swipe-hint.merken');
+  const hVerwerfen = wrap.querySelector('.swipe-hint.verwerfen');
+  const resetHints = () => {
+    hMerken.style.opacity = 0; hVerwerfen.style.opacity = 0;
+    hMerken.classList.remove('armed'); hVerwerfen.classList.remove('armed');
+  };
   btn.addEventListener('pointerdown', (e) => { x0 = e.clientX; dx = 0; moved = false; });
   btn.addEventListener('pointermove', (e) => {
     if (x0 === null) return;
     dx = e.clientX - x0;
     if (Math.abs(dx) > 8) moved = true;
-    if (moved) btn.style.transform = `translateX(${Math.max(-140, Math.min(140, dx))}px)`;
+    if (!moved) return;
+    btn.style.transform = `translateX(${Math.max(-140, Math.min(140, dx))}px)`;
+    btn.style.background = 'var(--c-bg)';
+    const k = Math.min(1, Math.abs(dx) / 90);
+    hMerken.style.opacity = dx > 0 ? k : 0;
+    hVerwerfen.style.opacity = dx < 0 ? k : 0;
+    hMerken.classList.toggle('armed', dx > 90);
+    hVerwerfen.classList.toggle('armed', dx < -90);
   });
   btn.addEventListener('pointerup', async () => {
     if (x0 === null) return;
     x0 = null;
+    resetHints();
     if (dx < -90) {
       try {
         await api(`/api/tips/${encodeURIComponent(t.id)}/uninteressant`, { method: 'POST', body: JSON.stringify({ an: true }) });
@@ -337,6 +347,7 @@ function swipeToHide(btn, t, wrap) {
       } catch (e) { btn.style.transform = ''; }
     } else {
       btn.style.transform = '';
+      btn.style.background = '';
     }
   });
   btn.addEventListener('pointercancel', () => { x0 = null; btn.style.transform = ''; });

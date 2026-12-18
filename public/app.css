@@ -155,6 +155,14 @@ h2.title { font-size: var(--fs-title); margin-bottom: var(--sp-4); }
 .whatsnew-list li { border-top: 1px solid var(--c-ink); padding: var(--sp-3) 0; font-size: 16px; line-height: 1.35; }
 .whatsnew-ok { width: 100%; margin-top: 0; }
 
+/* Swipe signs: revealed under the card while dragging. Links merken, rechts verwerfen; armed at the threshold */
+.feed-wrap .swipe-hint { position: absolute; top: 0; bottom: 0; width: 46%; display: flex; align-items: center; gap: 10px; padding: 0 16px; opacity: 0; pointer-events: none; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; transition: opacity var(--dur-fast) linear; }
+.feed-wrap .swipe-hint.merken { left: 0; justify-content: flex-start; background: var(--c-blue); color: #fff; }
+.feed-wrap .swipe-hint.verwerfen { right: 0; justify-content: flex-end; background: var(--c-ink); color: var(--c-bg); }
+.feed-wrap .swipe-hint.armed { font-size: 19px; }
+.sh-x { font-size: 26px; line-height: 1; }
+.sh-mark { width: 14px; height: 20px; background: currentColor; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%); flex: none; }
+
 /* List entry thumbnails: small picture on the right, venue logo tiny in its corner */
 .feed-wrap { position: relative; }
 .feed-item { transition: transform var(--dur-fast) var(--ease-out); touch-action: pan-y; }
