@@ -317,7 +317,7 @@ function swipeToHide(btn, t, wrap) {
     if (x0 === null) return;
     dx = e.clientX - x0;
     if (Math.abs(dx) > 8) moved = true;
-    if (moved && dx < 0) btn.style.transform = `translateX(${Math.max(dx, -140)}px)`;
+    if (moved) btn.style.transform = `translateX(${Math.max(-140, Math.min(140, dx))}px)`;
   });
   btn.addEventListener('pointerup', async () => {
     if (x0 === null) return;
@@ -327,6 +327,13 @@ function swipeToHide(btn, t, wrap) {
         await api(`/api/tips/${encodeURIComponent(t.id)}/uninteressant`, { method: 'POST', body: JSON.stringify({ an: true }) });
         wrap.remove();
         showUndo(t);
+      } catch (e) { btn.style.transform = ''; }
+    } else if (dx > 90) {
+      // Nach rechts: merken. Der Tipp wandert in die Merkliste und ist aus dem Durchsehen raus.
+      try {
+        await api(`/api/tips/${encodeURIComponent(t.id)}/merken`, { method: 'POST', body: JSON.stringify({ gemerkt: true }) });
+        wrap.remove();
+        showUndo(t, { text: 'Gemerkt', undo: () => api(`/api/tips/${encodeURIComponent(t.id)}/merken`, { method: 'POST', body: JSON.stringify({ gemerkt: false }) }) });
       } catch (e) { btn.style.transform = ''; }
     } else {
       btn.style.transform = '';
@@ -338,12 +345,12 @@ function swipeToHide(btn, t, wrap) {
 }
 
 let undoTimer = null;
-function showUndo(t) {
+function showUndo(t, { text = 'Ausgeblendet', undo = null } = {}) {
   document.getElementById('undo')?.remove();
   const bar = el('div', { id: 'undo', class: 'undo', role: 'status' },
-    el('span', {}, `Ausgeblendet: ${t.titel || 'Tipp'}`),
+    el('span', {}, `${text}: ${t.titel || 'Tipp'}`),
     el('button', { class: 'linkish', onclick: async () => {
-      try { await api(`/api/tips/${encodeURIComponent(t.id)}/uninteressant`, { method: 'POST', body: JSON.stringify({ an: false }) }); } catch { /* ignore */ }
+      try { await (undo ? undo() : api(`/api/tips/${encodeURIComponent(t.id)}/uninteressant`, { method: 'POST', body: JSON.stringify({ an: false }) })); } catch { /* ignore */ }
       bar.remove();
       route();
     } }, 'Rückgängig'));
@@ -365,7 +372,7 @@ async function showFeed({ kategorie = '' }) {
     const head = kategorie
       ? [el('p', { class: 'kicker' }, 'Kategorie'), el('h1', { class: 'display' }, kategorie),
          el('button', { class: 'linkish', onclick: () => { state.filters.kategorie = ''; location.hash = '#kategorien'; } }, '← Alle Kategorien')]
-      : [el('h1', { class: 'display' }, 'Was jetzt?'), el('p', { class: 'lead' }, 'Ausstellungen, Theater, Konzerte und mehr – in Vorarlberg, Schweiz und Bodensee.')];
+      : [el('h1', { class: 'display' }, 'Was jetzt?'), el('p', { class: 'lead' }, 'Ausstellungen, Theater, Konzerte und mehr – in Vorarlberg, Schweiz und Bodensee.'), el('p', { class: 'note' }, 'Wischen: nach links weg, nach rechts merken.')];
     if (kategorie) state.filters.kategorie = kategorie;
     const body = tips.length
       ? [feedItem(tips[0], true), ...tips.slice(1).map((t) => feedItem(t))]

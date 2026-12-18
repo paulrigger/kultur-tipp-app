@@ -82,16 +82,42 @@ export function getTip(db, id, now = new Date()) {
 export function listTips(db, opts = {}, now = new Date()) {
   const today = todayVienna(now);
   const rows = db.prepare('SELECT * FROM tip WHERE archived = 0 ORDER BY termin_start IS NULL, termin_start, titel').all();
-  return rows
+  const out = rows
     .map((t) => decorate(t, today, now))
     .filter((t) => (opts.view === 'ausgeblendet' ? t.uninteressant : !t.uninteressant))
     .filter((t) => {
       if (opts.view === 'ausgeblendet') return true;
       if (opts.view === 'archiv') return t.past;
       if (opts.view === 'merkliste') return t.gemerkt && !t.past;
-      return !t.past;
+      // Durchsehen: only what is not saved yet, upcoming, and undated tips for one week only.
+      return !t.past && !t.gemerkt && (t.termin_start || isRecent(t.created_at, now));
     })
     .filter((t) => !opts.kategorie || t.kategorie_brief === opts.kategorie)
     .filter((t) => !opts.region || t.region === opts.region)
     .filter((t) => !opts.unbewertet || !t.bewertung);
+  return dedupeTips(out);
+}
+
+const RECENT_DAYS = 7;
+export function isRecent(createdAt, now = new Date()) {
+  if (!createdAt) return true;
+  const t = Date.parse(String(createdAt).replace(' ', 'T') + 'Z');
+  if (Number.isNaN(t)) return true;
+  return now.getTime() - t < RECENT_DAYS * 86400000;
+}
+
+const norm = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+// The same event sometimes arrives twice with a differently written date. Keep one per title, venue and start;
+// the one the user already acted on wins, otherwise the first.
+export function dedupeTips(list) {
+  const best = new Map();
+  for (const t of list) {
+    const key = [norm(t.titel), norm(t.venue), (t.termin_start || t.termin_raw || '').slice(0, 16)].join('|');
+    const prev = best.get(key);
+    if (!prev) { best.set(key, t); continue; }
+    if (!prev.bewertung && !prev.gemerkt && (t.bewertung || t.gemerkt)) best.set(key, t);
+  }
+  const keep = new Set(best.values());
+  return list.filter((t) => keep.has(t));
 }
